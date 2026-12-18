@@ -272,12 +272,31 @@ checksums before upload. The Windows installer is **not code-signed yet**, so
 SmartScreen may warn on first run; verify the checksum from the release page
 before opening it.
 
+## MCP server for coding agents
+
+Claude Code, Codex, Cursor or OpenCode can drive your desktop through
+FreeSky's safety-gated MCP server — no account or API key needed:
+
+```bash
+freesky mcp --print-config   # ready-to-paste config for each client
+freesky mcp                  # stdio server: observe / act / annotate / stop
+```
+
+Safety the agent cannot bypass: **stale-coordinate fencing** (each
+observation's envelope allows one action, expires in 30s), **local-only
+Confirm** for send/pay/delete actions (a native dialog only a person at
+this machine can approve — there is no approve tool), and **instant
+takeover** (mouse past a 40px deadband or any keypress pauses; double-Esc
+stops and releases held keys, with measured stop-ack ms). Details:
+[docs/MCP.md](docs/MCP.md) · agent skill: `skills/freesky/SKILL.md`.
+Feature set inspired by DeskDive; clean-room implementation, no code copied.
+
 ## Roadmap
 
 1. Windows release polish and demo: signed installer, hero GIF, screenshots,
    a 60-second demo and honest proof points from real use.
 2. Guide mode (show, don't act) and Private App modes.
-3. Safety-gated MCP server.
+3. ~~Safety-gated MCP server~~ — shipped in v0.6.0 (`freesky mcp`).
 4. Saved workflows.
 5. Per-app policies.
 6. Roman Urdu / Urdu commands.

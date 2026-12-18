@@ -295,6 +295,15 @@ def _cmd_engine(_args) -> int:
     return serve()
 
 
+def _cmd_mcp(args) -> int:
+    from opensky.mcp_server import print_config, serve
+
+    if args.print_config is not None:
+        print(print_config(args.print_config), end="")
+        return 0
+    return serve(confirm_all=args.confirm_all, takeover=not args.no_takeover)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="freesky", description="Tell your computer what to do.")
     parser.add_argument("--version", action="version", version=f"freesky {__version__}")
@@ -341,8 +350,17 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("commands", help="list deterministic local commands that need no model")
 
+    p_mcp = sub.add_parser("mcp", help="safety-gated MCP server over stdio for Claude Code/Codex/Cursor")
+    p_mcp.add_argument("--print-config", nargs="?", const="all",
+                       choices=("all", "claude", "codex", "cursor", "opencode"),
+                       help="print ready-to-paste MCP config and exit")
+    p_mcp.add_argument("--confirm-all", action="store_true",
+                       help="every action needs the local Confirm dialog, not only risky ones")
+    p_mcp.add_argument("--no-takeover", action="store_true",
+                       help="disable mouse/keyboard takeover pause and double-Esc stop (not recommended)")
+
     args = parser.parse_args(argv)
-    handlers = {"run": _cmd_run, "init": _cmd_init, "setup": _cmd_setup, "models": _cmd_models, "doctor": _cmd_doctor, "engine": _cmd_engine, "commands": _cmd_commands}
+    handlers = {"run": _cmd_run, "init": _cmd_init, "setup": _cmd_setup, "models": _cmd_models, "doctor": _cmd_doctor, "engine": _cmd_engine, "commands": _cmd_commands, "mcp": _cmd_mcp}
     if args.command is None:  # the desktop app lives in desktop/ and starts the engine itself
         parser.print_help()
         return 0

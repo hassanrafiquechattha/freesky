@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "freesky"
-version = "0.5.1"
+version = "0.6.0"
 description = "FreeSky: a free, local-first open-source desktop agent. Tell it what to do by text or voice; it sees your screen, clicks, types and annotates."
 readme = "README.md"
 license = "MIT"

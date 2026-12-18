@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0 — 2026-12-19
+
+Safety-gated MCP server + instant takeover (feature set inspired by
+DeskDive, clean-room implementation, no code copied):
+
+- `freesky mcp` serves MCP over stdio for Claude Code / Codex / Cursor /
+  OpenCode: `desktop_observe`, `desktop_act`, `overlay_annotate`,
+  `session_status`, `session_resume`, `session_stop`.
+  `freesky mcp --print-config [claude|codex|cursor|opencode]` prints
+  ready-to-paste config; `skills/freesky/SKILL.md` teaches coding agents
+  the rules. No account or API key needed for the server.
+- Stale-coordinate fencing: each observation's envelope allows exactly one
+  action, expires in 30s, and is invalidated by a newer observation or a
+  physical takeover.
+- Local-only Confirm: send/pay/delete/submit actions block on a native
+  dialog on this machine. There is no MCP approve tool, so synthetic agent
+  input cannot bypass it; no dialog available means refused (fail closed).
+  `--confirm-all` extends Confirm to every action.
+- Instant takeover / kill switch: physical mouse past a 40px deadband or
+  any keypress pauses; resume needs 1.5s of quiet; double-Escape stops and
+  releases held keys/buttons. Stop acknowledgement is measured and reported
+  in ms by `session_stop`/`session_status`.
+- Honest limits: standalone MCP has no Electron overlay (annotations report
+  `overlay_available: false`), numbered controls need Windows UIA, and
+  global input hooks need a desktop session.
+
 ## 0.5.1 — 2026-12-18
 
 Security patch from an independent review of 0.5.0 (whose release was

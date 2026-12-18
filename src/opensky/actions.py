@@ -133,6 +133,22 @@ class Executor:
                 g.hotkey(*keys)
             self._mark()
 
+    def release_all(self) -> None:
+        """Kill switch: let go of every button/key automation might hold."""
+        with self._lock:
+            g = self._gui()
+            for button in ("left", "right", "middle"):
+                try:
+                    g.mouseUp(button=button)
+                except Exception:
+                    pass
+            for key in ("ctrl", "alt", "shift", "command", "win"):
+                try:
+                    g.keyUp(key)
+                except Exception:
+                    pass
+            self._mark()
+
     def open(self, target: str) -> None:
         target = target.strip()
         if SCHEME_RE.match(target) and not WINDOWS_DRIVE_RE.match(target):
