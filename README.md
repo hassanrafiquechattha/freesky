@@ -51,7 +51,9 @@ You need Python 3.10+ and [Ollama](https://ollama.com/) with a vision model.
 git clone https://github.com/hassanrafiquechattha/freesky.git
 cd freesky
 powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
-ollama pull qwen3-vl:8b-instruct
+.venv\Scripts\freesky.exe setup --local ollama
+# Run the exact ollama pull command FreeSky recommends for your RAM/GPU.
+# FreeSky itself never downloads a model for you.
 .venv\Scripts\freesky.exe doctor
 .venv\Scripts\freesky.exe run --dry-run "open the Wi-Fi settings"
 ```
@@ -72,7 +74,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1 -Voice
 git clone https://github.com/hassanrafiquechattha/freesky.git
 cd freesky
 ./scripts/setup.sh ollama
-ollama pull qwen3-vl:8b-instruct
+.venv/bin/freesky setup --local ollama
+# Run the exact ollama pull command FreeSky recommends for your RAM/GPU.
 .venv/bin/freesky doctor
 .venv/bin/freesky run --dry-run "open example.com and scroll to the bottom"
 ```
@@ -109,7 +112,9 @@ The desktop shell expects the project `.venv` from the setup step. Set
   terminal.
 - **Skip the model for everyday commands:** zoom, scroll, tabs, copy/paste,
   screenshot, clipboard history, emoji panel, dictation, task view, snap
-  left/right and more. Run `freesky commands` for the list.
+  left/right, media play/pause/next/previous, and opening Downloads,
+  Documents, Desktop, Pictures, Music, Videos or Home. Run
+  `freesky commands` for the list.
 - **Stay interruptible:** stop from the bar/hotkey, take over the mouse or
   keyboard, or steer the task while it works.
 
@@ -124,7 +129,9 @@ FreeSky controls a real mouse and keyboard, so the defaults matter:
 - Executable/installer/script targets require review.
 - **Dry-run mode** plans actions without moving the mouse, typing, opening
   apps or drawing overlays: `freesky run --dry-run "..."`, or enable it in
-  Settings.
+  Settings. The CLI prints a numbered plan and can export it with
+  `--plan-out plan.md` or `--plan-out plan.json` (`--plan-format` forces
+  text, Markdown or JSON). Exported arguments are secret-redacted.
 - Action descriptions and optional word logs redact emails, URL query strings,
   password/token assignments, long tokens and card-like numbers.
 - API keys, when you choose a cloud provider, live in the OS credential store,
@@ -143,6 +150,20 @@ FreeSky speaks the OpenAI-compatible Chat Completions API. The model needs
 **vision + tool calling**.
 
 ### Free/local first
+
+Start with hardware guidance. FreeSky checks RAM and, when `nvidia-smi` is
+available, GPU VRAM; recommends a conservative Qwen3-VL tier; checks whether
+the local server is reachable; and prints exact next commands. It downloads
+nothing.
+
+```bash
+freesky setup --local ollama
+freesky models recommend --provider lmstudio
+freesky setup --local ollama --apply  # writes config only, still no download
+freesky doctor
+```
+
+Manual equivalent:
 
 ```bash
 freesky init --local ollama --model qwen3-vl:8b-instruct
@@ -228,12 +249,20 @@ when imported:
 xvfb-run -a .venv/bin/python -m pytest -q
 ```
 
+## Releases
+
+Tagged releases build the Windows desktop installer/portable zip and a source
+archive in GitHub Actions, publish `SHA256SUMS.txt`, and verify those
+checksums before upload. The Windows installer is **not code-signed yet**, so
+SmartScreen may warn on first run; verify the checksum from the release page
+before opening it.
+
 ## Roadmap
 
-- Signed Windows installer and release checksums
-- First-run local-model picker with hardware guidance
-- More deterministic commands and app-specific safe actions
-- Better dry-run plan view in the desktop bar
+- Signed Windows installer
+- First-run local-model picker in the desktop app (CLI guidance shipped in v0.5.0)
+- More app-specific safe actions
+- Better dry-run plan view in the desktop bar (CLI numbered/Markdown/JSON export shipped in v0.5.0)
 - macOS packaging polish and Wayland support investigation
 - Demo video and screenshots from the FreeSky UI
 
@@ -243,8 +272,9 @@ FreeSky is built on the MIT-licensed
 [OpenSky](https://github.com/Abhishek764/opensky) project by Abhishek and
 OpenSky contributors. Their copyright and license notice are preserved in
 [LICENSE](LICENSE), with additional attribution in [NOTICE.md](NOTICE.md).
-FreeSky's local-first defaults, dry-run mode, redaction, setup scripts,
-expanded local commands, branding and documentation are maintained in this
+FreeSky's local-first defaults, hardware-aware local-model guidance, dry-run
+plans/exports, redaction, setup scripts, expanded local commands, branding
+and documentation are maintained in this
 repository by Hassan Rafique Chattha and contributors.
 
 ## License

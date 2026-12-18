@@ -41,17 +41,37 @@ jobs:
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item desktop/out/make/squirrel.windows/x64/* release/
           Copy-Item desktop/out/make/zip/win32/x64/*.zip release/
-          Get-ChildItem release -File | ForEach-Object {
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          git archive --format=zip --prefix="freesky-$version/" -o "release/freesky-$version-source.zip" HEAD
+          $files = Get-ChildItem release -File
+          if ($files.Count -lt 3) { throw "Expected installer, portable zip and source archive; found $($files.Count) file(s)" }
+          $files | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content -Encoding ascii release/SHA256SUMS.txt
           Get-Content release/SHA256SUMS.txt
+      - name: Verify release checksums
+        shell: pwsh
+        run: |
+          Get-Content release/SHA256SUMS.txt | ForEach-Object {
+            $expected, $name = $_ -split "\s+", 2
+            $actual = (Get-FileHash "release/$name" -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $expected) { throw "Checksum mismatch for $name" }
+            Write-Host "ok $name"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: freesky-windows
           path: release/*
+          if-no-files-found: error
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          body: |
+            FreeSky is free and local-first. Start with `freesky setup --local ollama` for hardware-aware model guidance; FreeSky never downloads a model automatically.
+
+            **Windows installer note:** this build is not code-signed yet, so SmartScreen may warn on first run. Verify your download against `SHA256SUMS.txt` before opening it.
+
+            FreeSky is based on the MIT-licensed OpenSky project; see `NOTICE.md` in the source archive.
           files: release/*
