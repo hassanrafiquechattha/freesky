@@ -1,4 +1,4 @@
-# Build the engine the desktop app runs: dist\opensky-engine\opensky-engine.exe.
+# Build the engine the desktop app runs: dist\freesky-engine\freesky-engine.exe.
 #   powershell -ExecutionPolicy Bypass -File packaging\build_engine.ps1
 #
 # A one-folder build, not --onefile, with no UPX: plain files on disk, with
@@ -23,13 +23,13 @@ VSVersionInfo(
   ffi=FixedFileInfo(filevers=($numbers), prodvers=($numbers), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'OpenSky contributors'),
-      StringStruct('FileDescription', 'OpenSky engine'),
+      StringStruct('CompanyName', 'FreeSky contributors'),
+      StringStruct('FileDescription', 'FreeSky engine'),
       StringStruct('FileVersion', '$version'),
-      StringStruct('InternalName', 'opensky-engine'),
-      StringStruct('LegalCopyright', 'OpenSky contributors, MIT licence'),
-      StringStruct('OriginalFilename', 'opensky-engine.exe'),
-      StringStruct('ProductName', 'OpenSky'),
+      StringStruct('InternalName', 'freesky-engine'),
+      StringStruct('LegalCopyright', 'FreeSky contributors, MIT licence'),
+      StringStruct('OriginalFilename', 'freesky-engine.exe'),
+      StringStruct('ProductName', 'FreeSky'),
       StringStruct('ProductVersion', '$version')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -39,11 +39,11 @@ VSVersionInfo(
 # Generate the UI Automation bindings now, so the build carries them and the app never writes them.
 & $python -c "from comtypes.client import GetModule; GetModule('UIAutomationCore.dll')"
 & $python -m PyInstaller --noconfirm --clean --console --noupx `
-  --name opensky-engine `
+  --name freesky-engine `
   --distpath "$root\dist" `
   --workpath "$root\build\engine" `
   --specpath "$root\build\engine" `
-  --icon "$root\packaging\opensky.ico" `
+  --icon "$root\packaging\freesky.ico" `
   --version-file $versionFile `
   --collect-submodules pynput `
   --collect-submodules keyring `
@@ -60,4 +60,4 @@ VSVersionInfo(
   "$root\packaging\launcher.py"
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
-Write-Host "Engine: dist\opensky-engine\opensky-engine.exe"
+Write-Host "Engine: dist\freesky-engine\freesky-engine.exe"

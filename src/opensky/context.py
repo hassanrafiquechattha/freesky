@@ -1,4 +1,4 @@
-"""What the user is looking at when they summon OpenSky: active window and selected text."""
+"""What the user is looking at when they summon FreeSky: active window and selected text."""
 
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ def foreground_handle() -> int | None:
     return ctypes.windll.user32.GetForegroundWindow() or None
 
 
-def opensky_in_front() -> bool:
-    """True when one of OpenSky's own windows, such as the bar showing an answer, has the keyboard.
+def freesky_in_front() -> bool:
+    """True when one of FreeSky's own windows, such as the bar showing an answer, has the keyboard.
 
-    The desktop shell passes its process id in OPENSKY_SHELL_PID; its windows belong to that process.
+    The desktop shell passes its process id in FREESKY_SHELL_PID; its windows belong to that process.
     """
-    shell, handle = os.environ.get("OPENSKY_SHELL_PID"), foreground_handle()
+    shell, handle = os.environ.get("FREESKY_SHELL_PID") or os.environ.get("OPENSKY_SHELL_PID"), foreground_handle()
     if not shell or not handle:
         return False
     import ctypes
@@ -60,7 +60,7 @@ def grab_selection() -> str | None:
         old = pyperclip.paste()
     except Exception:
         old = None
-    sentinel = f"__opensky_{time.time_ns()}__"
+    sentinel = f"__freesky_{time.time_ns()}__"
     try:
         pyperclip.copy(sentinel)
         pyautogui.keyUp("alt")

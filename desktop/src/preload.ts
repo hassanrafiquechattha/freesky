@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { CHANNELS, type EngineEvent, type OpenSkyApi } from './shared/ipc';
+import { CHANNELS, type EngineEvent, type FreeSkyApi } from './shared/ipc';
 
-const api: OpenSkyApi = {
+const api: FreeSkyApi = {
   request: (type, payload = {}) => ipcRenderer.invoke(CHANNELS.request, type, payload),
   command: (type, payload = {}) => ipcRenderer.send(CHANNELS.command, type, payload),
   layout: (mode, height) => ipcRenderer.send(CHANNELS.layout, mode, height),
@@ -13,4 +13,4 @@ const api: OpenSkyApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('opensky', api);
+contextBridge.exposeInMainWorld('freesky', api);

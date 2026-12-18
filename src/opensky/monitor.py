@@ -1,7 +1,7 @@
 """Global input watching: the summon hotkey, Esc-Esc to stop, and "the user took over".
 
 The user always comes first. When they move the mouse or type while a task
-runs, OpenSky pauses and carries on once they have been quiet for a moment.
+runs, FreeSky pauses and carries on once they have been quiet for a moment.
 Pressing Esc twice stops the task.
 """
 
@@ -88,7 +88,7 @@ class InputMonitor:
                 self.arm()
 
     def _is_user(self, injected: bool) -> bool:
-        """Input from a person while a task runs; OpenSky's own clicks and keys are injected."""
+        """Input from a person while a task runs; FreeSky's own clicks and keys are injected."""
         return self.armed and not injected and not self.executor.agent_is_busy()
 
     def _on_press(self, key, injected=False) -> None:

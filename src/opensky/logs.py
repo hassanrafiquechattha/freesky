@@ -10,18 +10,19 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from opensky.config import config_dir
+from opensky.safety import redact
 
-log = logging.getLogger("opensky")
+log = logging.getLogger("freesky")
 
 
 def private(text: str) -> str:
     """What the user said, or an answer, as it goes in the log: only its length, since the microphone is always
-    on and logs end up in bug reports. Set OPENSKY_LOG_WORDS=1 to log the words while debugging."""
-    return text if os.environ.get("OPENSKY_LOG_WORDS") else f"({len(text)} characters)"
+    on and logs end up in bug reports. Set FREESKY_LOG_WORDS=1 to log the words while debugging."""
+    return redact(text) if os.environ.get("FREESKY_LOG_WORDS") or os.environ.get("OPENSKY_LOG_WORDS") else f"({len(text)} characters)"
 
 
 def log_file() -> Path:
-    return config_dir() / "logs" / "opensky.log"
+    return config_dir() / "logs" / "freesky.log"
 
 
 def setup_logging(verbose: bool = False) -> Path:

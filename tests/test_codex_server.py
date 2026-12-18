@@ -12,7 +12,7 @@ from opensky.tools import ToolBox
 
 
 class FakeServer:
-    """Stands in for `codex app-server`: records what OpenSky sends, plays back replies."""
+    """Stands in for `codex app-server`: records what FreeSky sends, plays back replies."""
 
     def __init__(self, replies):
         self.replies = list(replies)

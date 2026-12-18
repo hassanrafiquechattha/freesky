@@ -11,7 +11,7 @@ from typing import Callable, Protocol
 from opensky import elements as uia
 from opensky.screen import Screenshot, changed_share
 
-log = logging.getLogger("opensky.tools")
+log = logging.getLogger("freesky.tools")
 
 # A change this big (a menu, a dialog, a new page) is the screen reacting; a caret, a spinner or a few typed
 # letters are smaller.

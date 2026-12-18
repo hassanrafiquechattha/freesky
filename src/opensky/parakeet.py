@@ -19,7 +19,7 @@ import wave
 from pathlib import Path
 from typing import Callable
 
-log = logging.getLogger("opensky.parakeet")
+log = logging.getLogger("freesky.parakeet")
 
 NAME = "parakeet-tdt-0.6b-v3"
 REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
@@ -36,8 +36,10 @@ CHUNK = 1 << 20
 
 
 def folder() -> Path:
-    root = os.environ.get("OPENSKY_MODELS_DIR")
-    base = Path(root).expanduser() if root else Path.home() / ".opensky" / "models"
+    root = os.environ.get("FREESKY_MODELS_DIR") or os.environ.get("OPENSKY_MODELS_DIR")
+    base = Path(root).expanduser() if root else Path.home() / ".freesky" / "models"
+    if not root and not base.exists() and (Path.home() / ".opensky" / "models").exists():
+        base = Path.home() / ".opensky" / "models"
     return base / "parakeet-tdt-0.6b-v3-int8"
 
 

@@ -7,15 +7,15 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { existsSync } from 'node:fs';
 
 // The Python engine, built by packaging/build_engine.ps1, ships beside the app.
-const engine = '../dist/opensky-engine';
+const engine = '../dist/freesky-engine';
 
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
-    name: 'OpenSky',
-    executableName: 'opensky',
+    name: 'FreeSky',
+    executableName: 'freesky',
     icon: './assets/icon',
-    extendInfo: { NSMicrophoneUsageDescription: 'OpenSky listens for spoken commands when the microphone is enabled.' },
+    extendInfo: { NSMicrophoneUsageDescription: 'FreeSky listens for spoken commands when the microphone is enabled.' },
     // Packaging changes Electron's fuses and Info.plist, so local macOS builds need a new signature.
     osxSign: {
       identity: '-',
@@ -24,16 +24,16 @@ const config: ForgeConfig = {
       continueOnError: false,
       optionsForFile: () => ({ hardenedRuntime: false }),
     },
-    appCopyright: 'OpenSky contributors, MIT licence',
+    appCopyright: 'FreeSky contributors, MIT licence',
     extraResource: ['./assets', ...(existsSync(engine) ? [engine] : [])],
   },
   rebuildConfig: {},
   makers: [
     new MakerSquirrel({
-      name: 'OpenSky',
-      setupExe: 'OpenSkySetup.exe',
+      name: 'FreeSky',
+      setupExe: 'FreeSkySetup.exe',
       setupIcon: './assets/icon.ico',
-      iconUrl: 'https://raw.githubusercontent.com/Abhishek764/opensky/main/packaging/opensky.ico',
+      iconUrl: 'https://raw.githubusercontent.com/hassanrafiquechattha/freesky/main/packaging/freesky.ico',
     }),
     new MakerZIP({}, ['win32']),
   ],

@@ -1,9 +1,9 @@
 {
-  "name": "opensky-desktop",
-  "productName": "OpenSky",
-  "version": "0.3.0",
+  "name": "freesky-desktop",
+  "productName": "FreeSky",
+  "version": "0.4.0",
   "private": true,
-  "description": "Tell your computer what to do. OpenSky sees the screen and clicks, types and points for you.",
+  "description": "FreeSky sees your screen and clicks, types and points for you. Free and local-first.",
   "keywords": [
     "computer-use",
     "agent",
@@ -12,7 +12,7 @@
   ],
   "license": "MIT",
   "author": {
-    "name": "OpenSky contributors"
+    "name": "Hassan Rafique Chattha"
   },
   "main": ".vite/build/main.cjs",
   "scripts": {
@@ -46,5 +46,5 @@
   "dependencies": {
     "electron-squirrel-startup": "^1.0.1"
   },
-  "homepage": "https://abhishek764.github.io/opensky/"
+  "homepage": "https://github.com/hassanrafiquechattha/freesky"
 }

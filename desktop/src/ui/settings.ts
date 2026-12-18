@@ -10,16 +10,16 @@ const INSTALL: Record<string, string> = {
 };
 const LEAD: Record<Provider['kind'], string> = {
   plan: 'Uses the subscription you already pay for through its official command-line tool. No API key and no extra bill. Slower per step than an API key.',
-  api: 'Pay per use with an API key from the provider. The fastest option.',
-  local: 'Runs on this PC with no account. Needs a vision model and a decent GPU.',
+  api: 'Optional cloud providers. Some have free tiers; paid use is never required by FreeSky.',
+  local: 'Free and private: runs on this PC with no account or API key. Needs a vision model; a decent GPU helps.',
 };
 const GROUPS: [Provider['kind'], string][] = [
+  ['local', 'Free on this PC (recommended)'],
   ['plan', 'A plan you already have'],
-  ['api', 'API key'],
-  ['local', 'On this PC'],
+  ['api', 'API key (optional)'],
 ];
 
-const api = window.opensky;
+const api = window.freesky;
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const form = $<HTMLFormElement>('.layout');
 const nav = $('.providers');
@@ -125,7 +125,7 @@ function select(provider: Provider): void {
     const badge = $('.badge');
     badge.textContent = provider.installed ? 'Installed' : 'Not installed';
     badge.className = provider.installed ? 'badge' : 'badge badge--off';
-    $<HTMLAnchorElement>('.detail__install').href = INSTALL[provider.id] ?? 'https://abhishek764.github.io/opensky/';
+    $<HTMLAnchorElement>('.detail__install').href = INSTALL[provider.id] ?? 'https://github.com/hassanrafiquechattha/freesky';
     $('.sign-in').textContent = provider.sign_in;
   }
   renderNav();
@@ -156,6 +156,7 @@ async function load(): Promise<void> {
   speed.value = String(config.mouse_speed);
   $('#speed_out').textContent = speedLabel(config.mouse_speed);
   $<HTMLInputElement>('#confirm_all_actions').checked = config.confirm_all_actions;
+  $<HTMLInputElement>('#dry_run_actions').checked = config.dry_run_actions;
   $<HTMLInputElement>('#grab_selection').checked = config.grab_selection;
   $<HTMLInputElement>('#wake_word').checked = config.wake_word;
   $<HTMLInputElement>('#speak_captions').checked = config.speak_captions;
@@ -234,6 +235,7 @@ async function save(): Promise<void> {
       api_key: keyInput.value,
       mouse_speed: Number(speed.value),
       confirm_all_actions: $<HTMLInputElement>('#confirm_all_actions').checked,
+      dry_run_actions: $<HTMLInputElement>('#dry_run_actions').checked,
       grab_selection: $<HTMLInputElement>('#grab_selection').checked,
       wake_word: $<HTMLInputElement>('#wake_word').checked,
       speak_captions: $<HTMLInputElement>('#speak_captions').checked,
@@ -244,7 +246,7 @@ async function save(): Promise<void> {
     })) as { ready: boolean };
     await load();
     say(
-      result.ready ? 'Saved. Press the hotkey and tell OpenSky what to do.' : selected.kind === 'plan' ? 'Saved. Install the tool and sign in, then it is ready.' : 'Saved, but this provider still needs a key.',
+      result.ready ? 'Saved. Press the hotkey and tell FreeSky what to do.' : selected.kind === 'plan' ? 'Saved. Install the tool and sign in, then it is ready.' : 'Saved, but this provider still needs a key.',
       result.ready ? 'ok' : 'error',
     );
   } catch (error) {

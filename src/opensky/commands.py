@@ -78,6 +78,17 @@ TABLE: list[tuple[str, str, list[Step]]] = [
     (r"(?:turn )?(?:the )?volume up|louder", "Volume up.", _keys("volumeup") * VOLUME_STEPS),
     (r"(?:turn )?(?:the )?volume down|quieter", "Volume down.", _keys("volumedown") * VOLUME_STEPS),
     (r"mute|unmute", "Toggled mute.", _keys("volumemute")),
+    # FreeSky additions: common Windows/desktop shortcuts, still exact-match only.
+    (r"(?:take )?(?:a )?screenshot|snip(?: the)? screen|screen snip", "Opened the screenshot tool.", _keys("win", "shift", "s")),
+    (r"(?:open )?(?:the )?emoji(?: panel| picker)?|emojis", "Opened the emoji panel.", _keys("win", "period")),
+    (r"(?:open )?(?:the )?clipboard(?: history)?|clipboard history", "Opened clipboard history.", _keys("win", "v")),
+    (r"(?:start )?dictation|voice typing", "Started dictation.", _keys("win", "h")),
+    (r"(?:open )?task view|show (?:all )?windows", "Opened task view.", _keys("win", "tab")),
+    (r"snap (?:the )?(?:window )?left|move (?:the )?window left", "Snapped the window left.", _keys("win", "left")),
+    (r"snap (?:the )?(?:window )?right|move (?:the )?window right", "Snapped the window right.", _keys("win", "right")),
+    (r"(?:open )?(?:the )?quick settings|wifi and sound|wi-fi and sound", "Opened quick settings.", _keys("win", "a")),
+    (r"(?:open )?(?:the )?notifications|notification cent(?:er|re)", "Opened notifications.", _keys("win", "n")),
+    (r"lock (?:the )?(?:pc|computer|screen)", "Locked the computer.", _keys("win", "l")),
 ]
 
 # "Again" right after one of these does it once more: moving through a page, a zoom, the volume, tabs.
@@ -87,6 +98,18 @@ AGAIN_SECONDS = 15.0
 AGAIN = re.compile(r"^(?:again|once more|one more time|more|keep (?:going|scrolling)|scroll more|(?:a )?(?:little|bit) more"
                    r"|a little|a bit more)$", re.I)
 LITTLE = re.compile(r"little|bit", re.I)
+
+EXAMPLES = [
+    "zoom in", "zoom out", "scroll down", "scroll up", "go to the top", "go to the bottom",
+    "find", "print", "full screen", "address bar", "page down", "page up", "go back",
+    "new tab", "close the tab", "next tab", "previous tab", "new window", "refresh",
+    "copy", "paste", "cut", "undo", "redo", "select all", "save", "bold", "italic",
+    "underline", "press enter", "minimize", "maximize", "show the desktop", "switch windows",
+    "volume up", "volume down", "mute", "take a screenshot", "open emoji panel",
+    "open clipboard history", "start dictation", "task view", "snap window left",
+    "snap window right", "open quick settings", "open notifications", "lock the computer",
+    "type hello world",
+]
 
 COMPILED = [(re.compile(rf"^(?:{phrase})$", re.I), done, steps) for phrase, done, steps in TABLE]
 TYPE_RE = re.compile(r"^(?:type|write)\s*:?\s+(?P<text>.+)$", re.I | re.S)

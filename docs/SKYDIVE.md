@@ -1,13 +1,13 @@
 # Skydive feature map
 
 What OpenAI announced for Skydive on 14 December 2026
-([launch post](https://openai.com/index/meet-skydive/)), and how OpenSky covers
+([launch post](https://openai.com/index/meet-skydive/)), and how FreeSky covers
 each point. This map is built only from public material: the launch post and
-its demos. OpenSky does not use any OpenAI code or assets.
+its demos. FreeSky does not use any OpenAI code or assets.
 
 Status: ✅ shipped · 🟡 partial · 🗺️ on the roadmap
 
-| Skydive (public description) | OpenSky | Status |
+| Skydive (public description) | FreeSky | Status |
 | --- | --- | --- |
 | Tell it what you want by typing | Floating command bar, summoned with a global shortcut | ✅ |
 | …or by speaking | Push-to-talk voice through any speech-to-text API | 🟡 |
@@ -30,15 +30,17 @@ Status: ✅ shipped · 🟡 partial · 🗺️ on the roadmap
 | Screen images and audio are not stored | Nothing is written to disk; images go only to your chosen provider | ✅ |
 | Real-time safety checks on actions | Rule-based review layer plus prompt rules about on-screen instructions | 🟡 |
 | Default and Fastest speed tiers | Pick any model; fast/cheap models work for simple tasks | 🟡 |
-| macOS only, paid plans | Windows, Linux (X11), macOS; any provider, including free local models | ✅ |
+| macOS only, paid plans | Windows, Linux (X11), macOS; **Ollama by default**, LM Studio and optional providers | ✅ |
+| Preview before acting | Dry-run mode plans actions without touching mouse/keyboard/apps | ✅ |
+| Private local mode | Screenshots stay on the PC with Ollama/LM Studio; logs redact common secrets | ✅ |
 
 ## Why screenshots and not video
 
 Skydive streams video into a model built for it. Public multimodal APIs take
-images per request, so OpenSky gets most of the speed another way:
+images per request, so FreeSky gets most of the speed another way:
 
 1. The model can call several tools in one turn (click → type → enter).
-2. After a batch, OpenSky waits for the screen to settle and attaches a new
+2. After a batch, FreeSky waits for the screen to settle and attaches a new
    screenshot itself. The model never spends a turn asking to look.
 3. Only the last two screenshots stay in the conversation, so requests stay small.
 4. A light grid on each screenshot lets the model place clicks precisely on

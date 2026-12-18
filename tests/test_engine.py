@@ -151,7 +151,7 @@ def test_fetching_models_sends_the_env_key_only_to_the_active_provider(monkeypat
 
     sent = []
     monkeypatch.setattr(opensky.llm, "list_models", lambda base, key: sent.append((base, key)) or ["m"])
-    monkeypatch.setenv("OPENSKY_API_KEY", "sk-env")
+    monkeypatch.setenv("FREESKY_API_KEY", "sk-env")
     shell = Shell(cfg=Config(provider="acme", base_url="http://localhost:9999/v1", model="m"))
     for n, msg in enumerate([
         {"provider": "acme"},  # its own endpoint: the env key is its key
@@ -164,12 +164,12 @@ def test_fetching_models_sends_the_env_key_only_to_the_active_provider(monkeypat
                     ("https://api.openai.com/v1", "")]
 
 
-def test_settings_list_plans_first_and_flag_saved_keys(no_keychain):
+def test_settings_list_local_first_and_flag_saved_keys(no_keychain):
     no_keychain["groq"] = "gsk"
     shell = Shell()
     shell.send(type="settings.get", id=1)
     providers = shell.reply_to(1)["result"]["providers"]
-    assert [p["kind"] for p in providers[:3]] == ["plan", "plan", "plan"]
+    assert [p["kind"] for p in providers[:2]] == ["local", "local"]
     by_id = {p["id"]: p for p in providers}
     assert by_id["groq"]["has_key"] is True and by_id["openai"]["has_key"] is False
     assert "installed" in by_id["chatgpt"]
@@ -371,7 +371,7 @@ def test_always_on_acts_only_on_sentences_that_start_with_the_wake_word():
     shell = always_on([reply("Opened it.")])
     recorder = with_voice(shell, "turn that music down", "Sky, open the downloads folder")
     shell.engine.listen()
-    recorder.on_done()  # someone in the room, not talking to OpenSky
+    recorder.on_done()  # someone in the room, not talking to FreeSky
     recorder.on_done()
     assert shell.next("transcript")["text"] == "open the downloads folder"
     assert shell.next("finished")["answer"] == "Opened it."
@@ -428,8 +428,8 @@ def test_speaking_again_after_a_pause_transcribes_the_whole_sentence():
     assert heard == [b"open", b"wav"]
 
 
-@pytest.mark.parametrize("said", ["Quit OpenSky.", "close open sky", "Sky, quit.", "Hey Sky, shut down"])
-def test_saying_quit_opensky_closes_the_app(said):
+@pytest.mark.parametrize("said", ["Quit FreeSky.", "close open sky", "Sky, quit.", "Hey Sky, shut down"])
+def test_saying_quit_freesky_closes_the_app(said):
     shell = always_on()
     recorder = with_voice(shell, said)
     shell.engine.listen()
@@ -533,7 +533,7 @@ def test_no_with_a_correction_denies_and_passes_the_correction_on():
 
 
 def test_the_log_says_what_happened_but_not_what_was_said(caplog, monkeypatch):
-    monkeypatch.delenv("OPENSKY_LOG_WORDS", raising=False)
+    monkeypatch.delenv("FREESKY_LOG_WORDS", raising=False)
     caplog.set_level("DEBUG")
     shell = Shell([reply("Your card ends in 4111.")])
     recorder = with_voice(shell, "my card number is 4111")
@@ -546,7 +546,7 @@ def test_the_log_says_what_happened_but_not_what_was_said(caplog, monkeypatch):
 
 
 def test_words_are_logged_when_asked_for(caplog, monkeypatch):
-    monkeypatch.setenv("OPENSKY_LOG_WORDS", "1")
+    monkeypatch.setenv("FREESKY_LOG_WORDS", "1")
     caplog.set_level("INFO")
     shell = Shell([reply("Three.")])
     shell.send(type="task.run", text="what time is it")
@@ -715,7 +715,7 @@ def test_a_caption_that_races_a_stop_is_not_spoken():
     assert "Typing hi." not in speaker.said
 
 
-def test_talking_to_opensky_hushes_it():
+def test_talking_to_freesky_hushes_it():
     shell, speaker = talking([reply("Hi.")])
     shell.send(type="voice.start")
     assert speaker.hushed == 1

@@ -3,7 +3,7 @@
 Run from the repository root: python scripts/bench_stream.py
 
 The stand-in starts writing after FIRST_TOKEN s, then writes a token every TOKEN s, ARG_TOKENS
-tokens per call, on a wall clock (a real server keeps writing while OpenSky acts). Each action
+tokens per call, on a wall clock (a real server keeps writing while FreeSky acts). Each action
 takes ACTION s. Asked without stream=True it answers in one piece once the whole reply is written.
 """
 

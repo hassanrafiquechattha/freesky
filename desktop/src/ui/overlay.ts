@@ -66,7 +66,7 @@ const ops: Record<string, (args: Record<string, unknown>) => void> = {
   },
 };
 
-window.opensky.onEvent((event: EngineEvent) => {
+window.freesky.onEvent((event: EngineEvent) => {
   if (event.type === 'working') working = Boolean(event.on);
   if (event.type === 'overlay') ops[str(event.op)]?.((event.args ?? {}) as Record<string, unknown>);
   wake();

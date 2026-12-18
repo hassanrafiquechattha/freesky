@@ -1,7 +1,7 @@
 """The see-act loop.
 
 Older computer-use agents spend a whole model round trip asking for a
-screenshot after every action. OpenSky instead attaches a fresh screenshot
+screenshot after every action. FreeSky instead attaches a fresh screenshot
 automatically once a batch of actions settles, and lets the model chain several
 actions per turn. That halves the round trips for most tasks. The reply is
 streamed, and each action runs as soon as the model has finished writing it,
@@ -22,9 +22,9 @@ from opensky import elements as uia
 from opensky import safety
 from opensky.tools import APP_START, ToolBox, ToolResult
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("freesky.agent")
 
-SYSTEM_PROMPT = """You are OpenSky, an assistant that operates the user's computer for them.
+SYSTEM_PROMPT = """You are FreeSky, an assistant that operates the user's computer for them.
 {scale}
 
 How to work:
@@ -126,6 +126,7 @@ class Agent:
         settle_seconds: float = 1.5,
         confirm: Confirm | None = None,
         confirm_all: bool = False,
+        dry_run: bool = False,
         on_event: OnEvent | None = None,
         instructions: str = "",
         clock: Callable[[], float] = time.monotonic,
@@ -138,6 +139,7 @@ class Agent:
         self.settle_seconds = settle_seconds
         self.confirm = confirm
         self.confirm_all = confirm_all
+        self.dry_run = dry_run
         self.on_event = on_event or (lambda kind, text: None)
         self.instructions = instructions.strip()
         self.clock = clock
@@ -372,6 +374,8 @@ class Agent:
         control = uia.describe(el) if el is not None else None
         desc = safety.describe(name, args, control)
         self.on_event("tool", desc)
+        if self.dry_run and (safety.is_action(name) or name in ("point", "annotate", "say", "clear_annotations", "style_captions")):
+            return ToolResult(f"Dry run: would run {desc}. No mouse, keyboard, app or overlay action was taken.", ok=True)
         if safety.needs_review(name, args, self.confirm_all, control):
             self.toolbox.show_target(args)
             if self.confirm is None or not self.confirm(desc):

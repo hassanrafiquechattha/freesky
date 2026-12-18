@@ -1,6 +1,6 @@
 # Architecture
 
-OpenSky is a Python engine behind an Electron desktop app. This page explains
+FreeSky is a Python engine behind an Electron desktop app. This page explains
 how the parts fit together so you can find your way around before changing
 anything.
 
@@ -8,7 +8,7 @@ anything.
 
 1. **The user is always in charge.** Every action can be stopped instantly; the
    user's own mouse wins over the agent's.
-2. **Any model.** One OpenAI-compatible client covers hosted and local models.
+2. **Free/local first, any model.** Ollama is the default; one OpenAI-compatible client also covers LM Studio and optional hosted models.
 3. **Fast enough to watch.** Few round trips, small requests.
 4. **Easy to change.** Each module has one job and a test at its public edge.
 
@@ -17,13 +17,13 @@ anything.
 ```
 src/opensky/
   cli.py        entry point: engine, run, init, doctor
-  engine.py     `opensky engine`: JSON lines on stdin/stdout for the desktop app
-  config.py     Config dataclass, provider presets, ~/.opensky/config.json
+  engine.py     `freesky engine`: JSON lines on stdin/stdout for the desktop app
+  config.py     Config dataclass, provider presets, ~/.freesky/config.json
   secrets.py    API keys in the OS keychain (keyring)
   llm.py        builds OpenAI-compatible clients
   agent.py      the see → think → act loop
   tools.py      tool schemas the model sees, and ToolBox that runs them
-  safety.py     which actions need the user's review
+  safety.py     review rules, dry-run support and secret redaction
   screen.py     capture, downscale, grid, image→screen coordinate mapping
   actions.py    Executor: mouse, keyboard, opening things
   monitor.py    global hotkey, Esc-Esc, "user moved the mouse"
@@ -34,13 +34,13 @@ src/opensky/
   elements.py   the controls on screen, through UI Automation
 desktop/src/
   main.ts       windows (bar, overlay, settings, beacon), tray, engine process
-  engine.ts     starts `opensky engine` and speaks its protocol
+  engine.ts     starts `freesky engine` and speaks its protocol
   ui/           the windows' scripts
 ```
 
 Dependencies point one way: `engine` → `agent` → `tools` → `actions`/`screen`.
 `agent` knows nothing about the desktop app, so it runs the same in the
-terminal (`opensky run`) and in tests.
+terminal (`freesky run`) and in tests.
 
 ## The loop
 
@@ -135,3 +135,14 @@ Tests sit at the public edges:
 - `safety.needs_review`, `Screenshot` mapping, `Config` load/save/resolve
 
 Nothing in the test suite needs a display, a network or an API key.
+
+## FreeSky additions
+
+- Default provider is Ollama; Settings lists local providers first.
+- `dry_run_actions` / `freesky run --dry-run` returns planned actions without
+  calling the executor or overlay.
+- Action descriptions and optional word logs pass through `safety.redact`.
+- Legacy OpenSky config, environment variables and keychain entries are read
+  as fallbacks; new state is written under FreeSky names.
+- The public package is `freesky`; `src/opensky` remains the implementation
+  package name for upstream compatibility.

@@ -30,8 +30,8 @@ class FakeServer:
 @pytest.fixture(autouse=True)
 def own_machine(monkeypatch, tmp_path):
     """A config folder of its own, and no real screen or mouse."""
-    monkeypatch.setenv("OPENSKY_HOME", str(tmp_path))
-    for var in ("OPENSKY_PROVIDER", "OPENSKY_MODEL", "OPENSKY_BASE_URL", "OPENSKY_API_KEY"):
+    monkeypatch.setenv("FREESKY_HOME", str(tmp_path))
+    for var in ("FREESKY_PROVIDER", "FREESKY_MODEL", "FREESKY_BASE_URL", "FREESKY_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr("opensky.screen.capture", lambda *a: make_shot())
     monkeypatch.setattr("opensky.screen.enable_dpi_awareness", lambda: None)

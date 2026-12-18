@@ -1,7 +1,7 @@
 /// <reference types="@electron-forge/plugin-vite/forge-vite-env" />
 
 interface Window {
-  opensky: import('./shared/ipc').OpenSkyApi;
+  freesky: import('./shared/ipc').FreeSkyApi;
 }
 
 declare module '*.css';

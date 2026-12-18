@@ -30,9 +30,9 @@ let overlay: BrowserWindow | null = null;
 let settings: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let barMode: BarMode = 'idle';
-let quitting = false; // only Quit, or "Quit OpenSky", ends the app; nothing else closes its windows
+let quitting = false; // only Quit, or "Quit FreeSky", ends the app; nothing else closes its windows
 const engine = new Engine(engineCommand());
-const hideFromCapture = !process.env.OPENSKY_SHOW_IN_CAPTURE; // set it to take screenshots of OpenSky itself
+const hideFromCapture = !process.env.FREESKY_SHOW_IN_CAPTURE && !process.env.OPENSKY_SHOW_IN_CAPTURE; // set it to take screenshots of FreeSky itself
 
 const asset = (name: string) =>
   path.join(app.isPackaged ? path.join(process.resourcesPath, 'assets') : path.join(app.getAppPath(), 'assets'), name);
@@ -73,7 +73,7 @@ function create(options: Electron.BrowserWindowConstructorOptions, page: Page): 
   if (page !== 'settings') {
     win.on('close', (event) => {
       if (quitting) return;
-      event.preventDefault(); // Alt+F4 on the bar hides it; OpenSky keeps listening
+      event.preventDefault(); // Alt+F4 on the bar hides it; FreeSky keeps listening
       if (page === 'bar') win.hide();
     });
   }
@@ -82,7 +82,7 @@ function create(options: Electron.BrowserWindowConstructorOptions, page: Page): 
 
 // -- start with Windows --------------------------------------------------------
 
-/** An installed OpenSky starts through Squirrel's Update.exe, which runs the newest version. */
+/** An installed FreeSky starts through Squirrel's Update.exe, which runs the newest version. */
 const updateExe = path.resolve(path.dirname(process.execPath), '..', 'Update.exe');
 // Only an installed copy can start with Windows: a build run from its folder has no Update.exe to point at.
 const installed = app.isPackaged && fs.existsSync(updateExe);
@@ -99,7 +99,7 @@ function setStartWithWindows(on: boolean): void {
   if (installed) app.setLoginItemSettings(loginItem(on));
 }
 
-/** On by default: the first run of an installed OpenSky turns it on; after that the tray switch decides. */
+/** On by default: the first run of an installed FreeSky turns it on; after that the tray switch decides. */
 function startWithWindowsOnFirstRun(): void {
   if (!installed) return;
   const marker = path.join(app.getPath('userData'), 'start-with-windows-set');
@@ -127,7 +127,7 @@ function createOverlay(): void {
   overlay.once('ready-to-show', () => overlay?.showInactive());
   overlay.on('closed', () => {
     overlay = null;
-    if (!quitting) createOverlay(); // however it went, OpenSky keeps its overlay until Quit
+    if (!quitting) createOverlay(); // however it went, FreeSky keeps its overlay until Quit
   });
 }
 
@@ -149,7 +149,7 @@ function createBeacon(): void {
   beacon.once('ready-to-show', () => beacon?.showInactive());
   beacon.on('closed', () => {
     beacon = null;
-    if (!quitting) createBeacon(); // however it went, OpenSky keeps its beacon until Quit
+    if (!quitting) createBeacon(); // however it went, FreeSky keeps its beacon until Quit
   });
 }
 
@@ -173,7 +173,7 @@ function createBar(): void {
   bar.setContentProtection(hideFromCapture);
   bar.on('closed', () => {
     bar = null;
-    if (!quitting) createBar(); // however it went, OpenSky keeps its bar until Quit
+    if (!quitting) createBar(); // however it went, FreeSky keeps its bar until Quit
   });
   bar.on('blur', () => {
     if (barMode === 'idle' || barMode === 'done') bar?.hide();
@@ -183,7 +183,7 @@ function createBar(): void {
 const BAR_LINGER_MS = 12_000; // an idle or finished bar steps aside on its own
 let hideTimer: NodeJS.Timeout | undefined;
 
-// OpenSky is driven by voice, so the bar never takes focus: keys go on reaching the user's app.
+// FreeSky is driven by voice, so the bar never takes focus: keys go on reaching the user's app.
 function showBar(label = ''): void {
   if (!bar) return;
   deliver(bar, { type: 'summon', label });
@@ -232,7 +232,7 @@ function openSettings(): void {
     return;
   }
   settings = create(
-    { width: 880, height: 680, minWidth: 760, minHeight: 560, title: 'OpenSky settings', autoHideMenuBar: true, backgroundColor: '#fbf8f1' },
+    { width: 880, height: 680, minWidth: 760, minHeight: 560, title: 'FreeSky settings', autoHideMenuBar: true, backgroundColor: '#fbf8f1' },
     'settings',
   );
   settings.once('ready-to-show', () => settings?.show());
@@ -245,10 +245,10 @@ function openSettings(): void {
 function createTray(): void {
   const image = nativeImage.createFromPath(asset('tray.png')).resize({ width: 16, height: 16 });
   tray = new Tray(image);
-  tray.setToolTip('OpenSky');
+  tray.setToolTip('FreeSky');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Open OpenSky', click: () => showBar() },
+      { label: 'Open FreeSky', click: () => showBar() },
       { label: 'Settings', click: openSettings },
       {
         label: 'Start with Windows',
@@ -258,7 +258,7 @@ function createTray(): void {
         click: (item) => setStartWithWindows(item.checked),
       },
       { type: 'separator' },
-      { label: 'Quit OpenSky', click: () => app.quit() },
+      { label: 'Quit FreeSky', click: () => app.quit() },
     ]),
   );
   tray.on('click', () => showBar());
@@ -301,7 +301,7 @@ function route(event: EngineEvent): void {
     case 'ready':
       if (!event.ready) openSettings();
       return;
-    case 'quit': // the user said "Quit OpenSky"
+    case 'quit': // the user said "Quit FreeSky"
       app.quit();
       return;
     default:

@@ -39,7 +39,7 @@ def test_moving_the_mouse_pauses_instead_of_stopping():
     assert len(events) == 2  # still moving keeps it paused
 
 
-def test_opensky_s_own_input_is_not_the_user():
+def test_freesky_s_own_input_is_not_the_user():
     monitor, events = watching()
     monitor._on_move(500, 500, True)
     monitor._on_press(LETTER, True)

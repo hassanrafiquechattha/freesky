@@ -6,7 +6,8 @@ through the `keyring` package.
 
 from __future__ import annotations
 
-SERVICE = "opensky"
+SERVICE = "freesky"
+LEGACY_SERVICE = "opensky"  # read-only fallback for keys saved by OpenSky
 
 
 def _keyring():
@@ -23,7 +24,7 @@ def get_key(provider: str) -> str | None:
     if kr is None:
         return None
     try:
-        return kr.get_password(SERVICE, provider) or None
+        return kr.get_password(SERVICE, provider) or kr.get_password(LEGACY_SERVICE, provider) or None
     except Exception:
         return None
 

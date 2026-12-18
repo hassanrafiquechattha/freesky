@@ -3,13 +3,15 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "opensky"
-version = "0.3.0"
-description = "Open-source desktop agent: tell it what to do by text or voice, watch it see your screen, click, type and annotate."
+name = "freesky"
+version = "0.4.0"
+description = "FreeSky: a free, local-first open-source desktop agent. Tell it what to do by text or voice; it sees your screen, clicks, types and annotates."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-keywords = ["computer-use", "agent", "desktop", "automation", "llm", "skydive"]
+keywords = ["computer-use", "agent", "desktop", "automation", "llm", "local-first", "ollama", "skydive-alternative"]
+authors = [{name = "Hassan Rafique Chattha"}]
+maintainers = [{name = "Hassan Rafique Chattha"}]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Operating System :: Microsoft :: Windows",
@@ -34,10 +36,11 @@ speak = ["pocket-tts>=4", "sounddevice>=0.4.6", "numpy>=1.24"]  # says captions 
 dev = ["pytest>=8", "numpy>=1.24"]  # the voice tests build audio with numpy
 
 [project.scripts]
-opensky = "opensky.cli:main"
+freesky = "freesky.cli:main"
+opensky = "opensky.cli:main"  # compatibility alias
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/opensky"]
+packages = ["src/opensky", "src/freesky"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

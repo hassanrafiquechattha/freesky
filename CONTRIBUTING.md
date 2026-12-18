@@ -1,29 +1,29 @@
-# Contributing to OpenSky
+# Contributing to FreeSky
 
-Thanks for helping. OpenSky is small on purpose, so one person can read the
+Thanks for helping. FreeSky is small on purpose, so one person can read the
 whole thing in an afternoon. Please keep it that way.
 
 ## Ways to help
 
 - **Try it and report what broke.** Include your OS, model, and what you asked.
-- **Pick an issue.** Look for [`good first issue`](https://github.com/Abhishek764/opensky/labels/good%20first%20issue)
-  and [`help wanted`](https://github.com/Abhishek764/opensky/labels/help%20wanted).
+- **Pick an issue.** Look for [`good first issue`](https://github.com/hassanrafiquechattha/freesky/labels/good%20first%20issue)
+  and [`help wanted`](https://github.com/hassanrafiquechattha/freesky/labels/help%20wanted).
 - **Take a roadmap item.** Open an issue first so we can agree on the shape.
 - **Improve the docs.** If something confused you, it will confuse others.
 
 ## Set up
 
 ```bash
-git clone https://github.com/<you>/opensky.git
-cd opensky
+git clone https://github.com/<you>/freesky.git
+cd freesky
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev,voice]"
 pytest
 ```
 
-Run the app with `opensky`, or one task with `opensky run "..."`.
-`opensky doctor --ping` checks your setup.
+Run the app with `freesky`, or one task with `freesky run "..."`.
+`freesky doctor --ping` checks your setup.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before larger changes.
 

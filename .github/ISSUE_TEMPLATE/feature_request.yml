@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something OpenSky should do
+description: Suggest something FreeSky should do
 labels: [enhancement]
 body:
   - type: textarea

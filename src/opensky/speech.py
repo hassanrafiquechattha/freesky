@@ -2,7 +2,7 @@
 
 Pocket TTS (Kyutai, MIT) runs on the CPU and streams, so the first sound comes about 0.1 s
 after the caption, measured on a desktop CPU. It needs PyTorch, hence an optional extra:
-pip install "opensky[speak]". The first use downloads about 220 MB.
+pip install "freesky[speak]". The first use downloads about 220 MB.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from opensky.voice import PLAYING
 log = logging.getLogger(__name__)
 
 MAX_SPOKEN = 600  # characters; a longer caption is on screen anyway
-SAMPLE = "Hi, I'm OpenSky. This is how I sound."
+SAMPLE = "Hi, I'm FreeSky. This is how I sound."
 # The English voices that come with Pocket TTS, without those licensed for non-commercial use only.
 VOICES = ("alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "eponine", "eve", "fantine", "george", "jane",
           "javert", "marius", "mary", "michael", "paul", "peter_yearsley", "stuart_bell", "vera")

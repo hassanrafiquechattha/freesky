@@ -41,8 +41,8 @@ REPLY_SCHEMA = {
 }
 
 REPLY_RULES = """# How you act
-You are the brain of OpenSky, a program that controls this Windows PC for the user. You have no tools of
-your own in this session, and you need none: OpenSky carries out every action you list in "calls" on the
+You are the brain of FreeSky, a program that controls this Windows PC for the user. You have no tools of
+your own in this session, and you need none: FreeSky carries out every action you list in "calls" on the
 real screen, then shows you a new screenshot. Listing a call IS clicking, typing or pointing. Never say you
 cannot interact with the screen.
 
@@ -50,7 +50,7 @@ Reply with ONLY one JSON object, no prose and no code fence:
 {"say": "<text for the user>", "calls": [{"name": "<action name>", "arguments_json": "<the action's arguments as a JSON object, encoded as a string>"}], "done": <true or false>}
 - To act, list one or more calls from the actions above. They run in order.
 - Be fast: when these calls will finish the task (open an app, press a shortcut, type the text asked for), set
-  "done" to true and put what you did in "say". OpenSky runs them and stops without showing you the screen
+  "done" to true and put what you did in "say". FreeSky runs them and stops without showing you the screen
   again. Set "done" to false when you need to see the result before the next step.
 - When the task is finished, or you need the user, put your answer in "say" and leave "calls" empty.
 - Do not run shell commands or read files. Only the listed actions touch the computer."""
@@ -135,7 +135,7 @@ def render_lines(messages: list[dict]) -> list[str]:
 
 
 def render_tools(tools: list[dict]) -> str:
-    lines = ["# Actions OpenSky can do for you"]
+    lines = ["# Actions FreeSky can do for you"]
     for t in tools:
         fn = t["function"]
         params = json.dumps(fn.get("parameters", {}).get("properties", {}), separators=(",", ":"))
@@ -150,7 +150,7 @@ def render_prompt(messages: list[dict], tools: list[dict]) -> str:
     # Framed as planning that returns data, they list real actions (tested on Codex).
     lines = [
         "This is a planning task: look at the screenshot and decide the next UI actions, returned as data.",
-        "You do not execute anything yourself; OpenSky runs the actions you return.",
+        "You do not execute anything yourself; FreeSky runs the actions you return.",
         "",
         *render_lines(messages),
         "",
@@ -293,7 +293,7 @@ class CliClient:
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
 
     def create(self, model: str | None, messages: list[dict], tools: list[dict] | None = None, **_) -> SimpleNamespace:
-        work = Path(tempfile.mkdtemp(prefix="opensky-"))
+        work = Path(tempfile.mkdtemp(prefix="freesky-"))
         try:
             prompt = render_prompt(messages, tools or [])
             (work / "prompt.txt").write_text(prompt, encoding="utf-8")

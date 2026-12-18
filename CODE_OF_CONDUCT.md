@@ -6,6 +6,6 @@ In short: be welcoming, be respectful, assume good intent, and focus on what is
 best for the community. Harassment of any kind is not tolerated.
 
 Report unacceptable behaviour privately to the maintainers through
-[GitHub private reporting](https://github.com/Abhishek764/opensky/security/advisories/new)
+[GitHub private reporting](https://github.com/hassanrafiquechattha/freesky/security/advisories/new)
 or by contacting a maintainer directly. All reports are reviewed and kept
 confidential.

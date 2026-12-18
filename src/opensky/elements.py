@@ -20,7 +20,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any
 
-log = logging.getLogger("opensky.elements")
+log = logging.getLogger("freesky.elements")
 
 MAX_ELEMENTS = 150  # what one prompt carries
 MAX_NODES = 3000  # what one read walks
@@ -182,7 +182,7 @@ class Reader:
             return []
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value in (os.getpid(), os.getppid()):  # OpenSky's own window
+        if pid.value in (os.getpid(), os.getppid()):  # FreeSky's own window
             return []
         uia, cache = self._state()
         root = uia.ElementFromHandleBuildCache(hwnd, cache)

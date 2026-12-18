@@ -6,7 +6,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What did you ask OpenSky to do, what did it do, and what did you expect?
+      description: What did you ask FreeSky to do, what did it do, and what did you expect?
     validations:
       required: true
   - type: input
@@ -24,16 +24,16 @@ body:
   - type: input
     id: version
     attributes:
-      label: OpenSky version
-      placeholder: 0.1.0 (from `opensky --version` or the installer)
+      label: FreeSky version
+      placeholder: 0.1.0 (from `freesky --version` or the installer)
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `opensky doctor`
+      label: Output of `freesky doctor`
       render: text
   - type: textarea
     id: logs
     attributes:
       label: Log excerpt
-      description: From ~/.opensky/logs/opensky.log. What you said is left out; set OPENSKY_LOG_WORDS=1 and try again if it matters. Remove anything private.
+      description: From ~/.freesky/logs/freesky.log. What you said is left out; set FREESKY_LOG_WORDS=1 and try again if it matters. Remove anything private.
       render: text

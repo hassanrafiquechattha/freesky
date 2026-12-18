@@ -1,6 +1,6 @@
-"""OpenSky's engine: the agent, screen, input and settings, driven over stdin/stdout.
+"""FreeSky's engine: the agent, screen, input and settings, driven over stdin/stdout.
 
-The desktop shell (Electron) starts `opensky engine` and talks to it in JSON lines.
+The desktop shell (Electron) starts `freesky engine` and talks to it in JSON lines.
 
 Shell -> engine, one object per line: {"type": "<command>", "id"?: n, ...fields}
 A command with an "id" gets {"type": "reply", "id": n, "ok": true, "result": ...}
@@ -31,11 +31,11 @@ from opensky.config import PRESETS, Config, load_config, save_config
 from opensky.logs import private
 from opensky.speech import VOICES, closing_caption
 
-log = logging.getLogger("opensky.engine")
+log = logging.getLogger("freesky.engine")
 
 Emit = Callable[[dict], None]
 CONFIRM_TIMEOUT = 120
-LOCAL_PROVIDERS = ("ollama", "lmstudio")
+from opensky.config import LOCAL_PROVIDERS
 
 KEY_HELP = {
     "openai": "platform.openai.com/api-keys",
@@ -97,13 +97,13 @@ MAX_INSTRUCTIONS = 4000
 PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")  # also a keychain account name and a Settings label
 MIC_STALL_SECONDS = 3.0  # an open microphone sends sound 20 times a second; this long without any, it is gone
 AWAKE_SECONDS = 10  # after "Sky" alone, or the shortcut, the next sentence needs no wake word
-WAKE = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?(?:open\s*sky|sky|skye|skai|skies)\b[\s,.!?:;-]*(.*)$", re.I | re.S)
+WAKE = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?(?:free\s*sky|open\s*sky|sky|skye|skai|skies)\b[\s,.!?:;-]*(.*)$", re.I | re.S)
 YES = re.compile(r"^\s*(?:yes|yeah|yep|yup|allow|do it|go ahead|sure|okay|ok|confirm|approve)\b", re.I)
 NO = re.compile(r"^\s*(?:no|nope|deny|don't|do not|stop|cancel|wait)\b", re.I)
-# Closing OpenSky itself names it, so "quit" or "close the tab" never closes the app.
+# Closing FreeSky itself names it, so "quit" or "close the tab" never closes the app.
 QUIT = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?(?:"
-                  r"(?:open\s*sky|sky)[\s,]+(?:please\s+)?(?:quit|exit|shut\s+down|close\s+yourself|turn\s+off)"
-                  r"|(?:please\s+)?(?:quit|exit|close|shut\s+down|turn\s+off)\s+open\s*sky"
+                  r"(?:free\s*sky|open\s*sky|sky)[\s,]+(?:please\s+)?(?:quit|exit|shut\s+down|close\s+yourself|turn\s+off)"
+                  r"|(?:please\s+)?(?:quit|exit|close|shut\s+down|turn\s+off)\s+(?:free\s*sky|open\s*sky)"
                   r")[\s.!]*$", re.I)
 
 
@@ -120,7 +120,7 @@ def _instructions(value) -> str:
     return text
 
 
-SETTABLE = ("provider", "model", "base_url", "mouse_speed", "confirm_all_actions", "grab_selection", "wake_word",
+SETTABLE = ("provider", "model", "base_url", "mouse_speed", "confirm_all_actions", "dry_run_actions", "grab_selection", "wake_word",
             "instructions", "microphone", "speak_captions", "speaker_voice")
 
 
@@ -131,10 +131,17 @@ def providers(cfg: Config | None = None) -> list[dict]:
     model) is listed too, so Settings can select it.
     """
     out = []
+    for pid in LOCAL_PROVIDERS:
+        base, model, _ = PRESETS[pid]
+        out.append({"id": pid, "label": LABELS[pid], "kind": "local", "default_model": model,
+                    "base_url": base, "installed": True, "sign_in": "", "help": KEY_HELP[pid],
+                    "has_key": False})
     for b in BACKENDS.values():
         out.append({"id": b.name, "label": b.label, "kind": "plan", "default_model": b.default_model or "",
                     "installed": b.path() is not None, "sign_in": b.sign_in, "has_key": False, "help": ""})
     for pid, (base, model, _) in sorted(PRESETS.items(), key=lambda kv: LABELS.get(kv[0], kv[0])):
+        if pid in LOCAL_PROVIDERS:
+            continue
         kind = "local" if pid in LOCAL_PROVIDERS else "api"
         out.append({"id": pid, "label": LABELS.get(pid, pid), "kind": kind, "default_model": model or "",
                     "base_url": base, "installed": True, "sign_in": "", "help": KEY_HELP.get(pid, ""),
@@ -241,6 +248,7 @@ class Engine:
             "base_url": _base_url(msg.get("base_url")),
             "mouse_speed": _speed(msg.get("mouse_speed", cfg.mouse_speed), cfg.mouse_speed),
             "confirm_all_actions": bool(msg.get("confirm_all_actions", cfg.confirm_all_actions)),
+            "dry_run_actions": bool(msg.get("dry_run_actions", cfg.dry_run_actions)),
             "grab_selection": bool(msg.get("grab_selection", cfg.grab_selection)),
             "wake_word": bool(msg.get("wake_word", cfg.wake_word)),
             "instructions": _instructions(msg.get("instructions", cfg.instructions)),
@@ -297,8 +305,8 @@ class Engine:
             base = PRESETS[provider][0] if provider in PRESETS else ""
         if not base:
             return []
-        # OPENSKY_API_KEY belongs to the active provider: it never goes to an endpoint typed into the request.
-        env = os.environ.get("OPENSKY_API_KEY") if active and not explicit else None
+        # FREESKY_API_KEY (or legacy OPENSKY_API_KEY) belongs to the active provider: it never goes to an endpoint typed into the request.
+        env = (os.environ.get("FREESKY_API_KEY") or os.environ.get("OPENSKY_API_KEY")) if active and not explicit else None
         key = (msg.get("api_key") or "").strip() or env or secrets.get_key(provider) or ""
         return list_models(base, key)
 
@@ -392,7 +400,7 @@ class Engine:
         self._confirm.set()
 
     def voice_start(self, _msg: dict) -> None:
-        """The mic button or the shortcut: listen, and take the next sentence as meant for OpenSky."""
+        """The mic button or the shortcut: listen, and take the next sentence as meant for FreeSky."""
         self.hush()
         self.wake()
         self.listen()
@@ -410,7 +418,7 @@ class Engine:
         if self.recording:
             return
         if self.recorder is None or self.transcribe is None:
-            self.emit({"type": "status", "text": 'Voice needs: pip install "opensky[voice]"'})
+            self.emit({"type": "status", "text": 'Voice needs: pip install "freesky[voice]"'})
             return
         self.early = None  # nothing heard before this start belongs to its first sentence
         self.recording = True
@@ -457,7 +465,7 @@ class Engine:
         self.emit({"type": "recording", "on": False})
         if msg.get("cancel"):
             return
-        self.wake()  # the last words before the mic button are meant for OpenSky
+        self.wake()  # the last words before the mic button are meant for FreeSky
         threading.Thread(target=self._hear, args=(wav,), daemon=True).start()
 
     def _paused(self, wav: bytes, version: int) -> None:
@@ -513,7 +521,7 @@ class Engine:
             return
         if not self.running and self.cfg.wake_word and time.monotonic() > self.awake_until:
             match = WAKE.match(text)
-            if match is None:  # not said to OpenSky
+            if match is None:  # not said to FreeSky
                 return
             text = match.group(1).strip()
             if not text:  # "Sky." alone: show the bar; the next sentence is the task
@@ -525,7 +533,7 @@ class Engine:
         self.run_task({"text": text})  # a new task, or a change to the running one
 
     def quit(self) -> None:
-        """The user said to close OpenSky: stop work, close the microphone, and tell the app to quit."""
+        """The user said to close FreeSky: stop work, close the microphone, and tell the app to quit."""
         self.stop({"why": "Closing"})
         self.hush()
         self.muted = True
@@ -696,7 +704,8 @@ def serve() -> int:
 
         agent = Agent(make_client(engine.cfg), model, toolbox, max_steps=engine.cfg.max_steps,
                       keep_screenshots=engine.cfg.keep_screenshots, settle_seconds=engine.cfg.settle_seconds,
-                      confirm=confirm, confirm_all=engine.cfg.confirm_all_actions, on_event=engine.on_agent_event,
+                      confirm=confirm, confirm_all=engine.cfg.confirm_all_actions, dry_run=engine.cfg.dry_run_actions,
+                      on_event=engine.on_agent_event,
                       instructions=engine.cfg.instructions)
         if previous is not None:  # same conversation, current system prompt
             agent.messages = [agent.messages[0], *previous.messages[1:]]
@@ -709,7 +718,7 @@ def serve() -> int:
         """Open an app, or run an everyday command, at once and without the model."""
         from opensky.apps import quick_open
 
-        if engine.cfg.confirm_all_actions:
+        if engine.cfg.confirm_all_actions or engine.cfg.dry_run_actions:
             return None
         hit = quick_open(text)
         if hit is not None:
@@ -724,7 +733,7 @@ def serve() -> int:
         if command is None:
             return press_named(text)
         emit({"type": "tool", "text": command.done})
-        if ctx.opensky_in_front():  # the bar took the keyboard to show the last answer; these keys are for the app
+        if ctx.freesky_in_front():  # the bar took the keyboard to show the last answer; these keys are for the app
             ctx.focus_handle(engine.context.get("handle"))
         try:
             commands.run(command, executor)
@@ -737,7 +746,7 @@ def serve() -> int:
         if toolbox.reader is None or elements.SAID.match(text.strip()) is None:
             return None
         screen, handle = elements.primary_screen(), engine.context.get("handle")
-        try:  # the app in front; when that is OpenSky's own bar, the app it was summoned over
+        try:  # the app in front; when that is FreeSky's own bar, the app it was summoned over
             listed = toolbox.reader.read(screen) or (toolbox.reader.read(screen, handle) if handle else [])
             el = elements.match(text, listed)
         except Exception:
@@ -771,7 +780,7 @@ def serve() -> int:
         if context.get("selection"):
             label.append(f"Selection: {len(context['selection'])} chars")
         emit({"type": "summon", "label": "  ".join(label)})
-        engine.voice_start({})  # the shortcut wakes OpenSky: the next sentence needs no "Sky"
+        engine.voice_start({})  # the shortcut wakes FreeSky: the next sentence needs no "Sky"
 
     def on_takeover(seconds: float) -> None:
         if engine.running and engine.agent is not None:
@@ -802,7 +811,7 @@ def serve() -> int:
     engine.on_saved = on_saved
     monitor.start()
     emit({"type": "ready", **engine.hello({})})
-    engine.listen()  # always on: OpenSky is driven by voice
+    engine.listen()  # always on: FreeSky is driven by voice
 
     def watch_microphone() -> None:
         while True:

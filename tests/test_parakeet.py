@@ -10,7 +10,7 @@ from opensky import parakeet
 def files(monkeypatch, tmp_path):
     """Two small stand-in model files, served by a fake opener."""
     served = {"a.json": b"{}", "b.onnx": b"weights"}
-    monkeypatch.setenv("OPENSKY_MODELS_DIR", str(tmp_path))
+    monkeypatch.setenv("FREESKY_MODELS_DIR", str(tmp_path))
     monkeypatch.setattr(parakeet, "FILES", {n: (len(d), hashlib.sha256(d).hexdigest()) for n, d in served.items()})
     return served
 

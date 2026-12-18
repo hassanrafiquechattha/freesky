@@ -123,7 +123,7 @@ def test_config_ignores_unknown_keys(tmp_path):
 
 
 def test_resolve_uses_env(monkeypatch):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
     base, model, key = Config(provider="openai").resolve()
     assert base.startswith("https://api.openai.com") and model and key == "sk-env"
@@ -137,14 +137,14 @@ def test_resolve_requires_model_when_preset_has_none(monkeypatch):
 
 
 def test_keychain_key_used_when_no_env(monkeypatch, no_keychain):
-    for var in ("OPENSKY_API_KEY", "GEMINI_API_KEY"):
+    for var in ("FREESKY_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     no_keychain["gemini"] = "from-keychain"
     assert Config(provider="gemini").resolve()[2] == "from-keychain"
 
 
 def test_local_provider_needs_no_key(monkeypatch):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
     assert Config(provider="ollama").resolve()[2] == "not-needed"
 
 
@@ -168,7 +168,7 @@ def test_custom_provider_needs_base_url_and_model():
 
 
 def test_custom_provider_resolves_from_config(monkeypatch):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
     base, model, key = Config(
         provider="acme", base_url="http://localhost:9999/v1", model="acme-v1",
     ).resolve()
@@ -177,11 +177,11 @@ def test_custom_provider_resolves_from_config(monkeypatch):
 
 
 def test_custom_provider_key_from_env_then_keychain(monkeypatch, no_keychain):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
-    monkeypatch.setenv("OPENSKY_API_KEY", "sk-env")
+    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
+    monkeypatch.setenv("FREESKY_API_KEY", "sk-env")
     assert Config(provider="acme", base_url="http://localhost:9999/v1", model="m").resolve()[2] == "sk-env"
 
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
     no_keychain["acme"] = "sk-chain"
     assert Config(provider="acme", base_url="http://localhost:9999/v1", model="m").resolve()[2] == "sk-chain"
 
@@ -231,7 +231,7 @@ def test_a_pause_hands_over_the_sentence_so_far_and_speaking_again_outdates_it()
     assert rec.version == second  # the last pause is still current when the sentence ends
 
 
-def test_looking_for_microphones_never_restarts_the_sound_system_while_opensky_talks(monkeypatch):
+def test_looking_for_microphones_never_restarts_the_sound_system_while_freesky_talks(monkeypatch):
     import sys
     from types import SimpleNamespace
 
@@ -247,7 +247,7 @@ def test_looking_for_microphones_never_restarts_the_sound_system_while_opensky_t
     assert restarts == ["off", "on"]
 
 
-def test_the_microphone_does_not_take_opensky_s_own_voice_for_the_user():
+def test_the_microphone_does_not_take_freesky_s_own_voice_for_the_user():
     import numpy as np
 
     from opensky.voice import Recorder
@@ -258,7 +258,7 @@ def test_the_microphone_does_not_take_opensky_s_own_voice_for_the_user():
     speaking = [True]
     rec.deaf = lambda: speaking[0]
     now = 0.0
-    for block in [loud] * 40 + [quiet] * 40:  # OpenSky answers out loud
+    for block in [loud] * 40 + [quiet] * 40:  # FreeSky answers out loud
         now += 0.05
         rec._chunk(block, now)
     assert rec._chunks == [] and rec.heard_at == now  # nothing kept, yet the microphone still counts as alive
@@ -324,7 +324,7 @@ def test_talking_from_the_first_moment_still_ends_the_sentence():
     assert ended is not None and ended < 2.0 + 1.0
 
 
-def test_opensky_with_no_command_prints_help(capsys):
+def test_freesky_with_no_command_prints_help(capsys):
     from opensky.cli import main
 
     assert main([]) == 0
@@ -400,7 +400,7 @@ def test_recorder_falls_back_to_the_default_when_the_chosen_mic_is_gone(monkeypa
 
     _fake_sounddevice(monkeypatch)
     rec = Recorder("Unplugged headset")
-    rec.start()  # must not leave OpenSky deaf
+    rec.start()  # must not leave FreeSky deaf
     assert [call["device"] for call in _FakeStream.opened] == ["Unplugged headset", None]
     assert rec.recording
     rec.stop()
@@ -436,17 +436,17 @@ def test_recorder_never_opens_a_second_stream_over_the_first(monkeypatch):
 # -- focus ------------------------------------------------------------------
 
 
-def test_opensky_is_not_in_front_without_the_desktop_shell(monkeypatch):
+def test_freesky_is_not_in_front_without_the_desktop_shell(monkeypatch):
     from opensky import context
 
-    monkeypatch.delenv("OPENSKY_SHELL_PID", raising=False)
+    monkeypatch.delenv("FREESKY_SHELL_PID", raising=False)
     monkeypatch.setattr(context, "foreground_handle", lambda: 42)
-    assert context.opensky_in_front() is False
+    assert context.freesky_in_front() is False
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="window ownership is read from Windows")
 @pytest.mark.parametrize("owner, in_front", [(4321, True), (999, False)])
-def test_opensky_is_in_front_when_the_shell_owns_the_window(monkeypatch, owner, in_front):
+def test_freesky_is_in_front_when_the_shell_owns_the_window(monkeypatch, owner, in_front):
     import ctypes
 
     from opensky import context
@@ -456,7 +456,7 @@ def test_opensky_is_in_front_when_the_shell_owns_the_window(monkeypatch, owner, 
         pid._obj.value = owner
         return 1
 
-    monkeypatch.setenv("OPENSKY_SHELL_PID", "4321")
+    monkeypatch.setenv("FREESKY_SHELL_PID", "4321")
     monkeypatch.setattr(context, "foreground_handle", lambda: 42)
     monkeypatch.setattr(ctypes.windll.user32, "GetWindowThreadProcessId", owner_of)
-    assert context.opensky_in_front() is in_front
+    assert context.freesky_in_front() is in_front

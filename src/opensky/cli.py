@@ -1,9 +1,9 @@
 """Command line entry point.
 
-    opensky run "task"   run one task from the terminal
-    opensky engine       serve the desktop app (desktop/) over stdin and stdout
-    opensky init         write a default config file
-    opensky doctor       check that everything OpenSky needs works
+    freesky run "task"   run one task from the terminal
+    freesky engine       serve the desktop app (desktop/) over stdin and stdout
+    freesky init         write a default config file
+    freesky doctor       check that everything FreeSky needs works
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sys
 
 from opensky import __version__
 from opensky.bridges import BACKENDS
-from opensky.config import PRESETS, config_file, load_config, save_config
+from opensky.config import LOCAL_PROVIDERS, PRESETS, config_file, load_config, save_config
 
 
 def _cmd_run(args) -> int:
@@ -53,6 +53,7 @@ def _cmd_run(args) -> int:
         settle_seconds=cfg.settle_seconds,
         confirm=confirm,
         confirm_all=cfg.confirm_all_actions,
+        dry_run=args.dry_run or cfg.dry_run_actions,
         on_event=on_event,
     )
     try:
@@ -65,6 +66,10 @@ def _cmd_run(args) -> int:
 
 def _cmd_init(args) -> int:
     cfg = load_config()
+    if args.local:
+        cfg.provider = args.local
+        cfg.base_url = None
+        cfg.model = args.model or PRESETS[args.local][1]
     if args.provider:
         cfg.provider = args.provider
     if args.model:
@@ -84,10 +89,17 @@ def _cmd_init(args) -> int:
         print(f"No API key needed. Install {backend.exe} and sign in once: {backend.sign_in}")
         return 0
     print(f"Provider: {cfg.provider}  Model: {model}  Endpoint: {base}")
+    if cfg.provider in LOCAL_PROVIDERS:
+        print("Free local mode: no account and no API key.")
+        if cfg.provider == "ollama":
+            print(f"Start Ollama, pull a vision model (for example: ollama pull {model}), then run: freesky doctor")
+        else:
+            print("Start LM Studio's local server and load a vision model, then run: freesky doctor")
+        return 0
     if cfg.provider not in PRESETS:
-        print("If your endpoint needs a key, set OPENSKY_API_KEY or save the key in Settings.")
+        print("If your endpoint needs a key, set FREESKY_API_KEY (legacy OPENSKY_API_KEY also works) or save the key in Settings.")
     elif env := PRESETS[cfg.provider][2]:  # None: a local server, which needs no key
-        print(f"Set your API key in the {env} environment variable (or OPENSKY_API_KEY).")
+        print(f"Set your API key in the {env} environment variable (or FREESKY_API_KEY; legacy OPENSKY_API_KEY also works).")
     return 0
 
 
@@ -109,7 +121,7 @@ def _cmd_doctor(args) -> int:
     except ValueError as e:
         print(f"FAIL  config: {e}")
         return 1
-    print(f"OpenSky {__version__}  |  config: {config_file()}")
+    print(f"FreeSky {__version__}  |  config: {config_file()}")
     backend = BACKENDS.get(cfg.provider)
     if backend:
         print(f"Provider {cfg.provider} | model {model or 'its own default'} | {backend.label}")
@@ -131,7 +143,7 @@ def _cmd_doctor(args) -> int:
     def api_key():
         # a custom provider is the user's own endpoint: it may not need a key
         if key == "not-needed" and cfg.provider in PRESETS and cfg.provider not in ("ollama", "lmstudio"):
-            raise RuntimeError("no API key found; see `opensky init`")
+            raise RuntimeError("no API key found; see `freesky init`")
         return "found"
 
     def plan_cli():
@@ -140,15 +152,35 @@ def _cmd_doctor(args) -> int:
             raise RuntimeError(f"{backend.exe} is not installed; install it, then sign in: {backend.sign_in}")
         return path
 
+    def local_server():
+        import json
+        import urllib.request
+
+        url = base.rstrip("/") + "/models"
+        try:
+            with urllib.request.urlopen(url, timeout=2) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except Exception as e:
+            hint = "start Ollama (`ollama serve`)" if cfg.provider == "ollama" else "start LM Studio's local server"
+            raise RuntimeError(f"cannot reach {url}; {hint}") from e
+        models = [str(item.get("id")) for item in data.get("data", []) if isinstance(item, dict) and item.get("id")]
+        if model not in models:
+            shown = ", ".join(models[:5]) or "none listed"
+            raise RuntimeError(f"server is up, but model {model!r} is not loaded/listed (found: {shown})")
+        return f"{len(models)} model(s), {model} ready"
+
     def voice_check():
         from opensky import voice
 
-        return "available" if voice.available() else 'not installed (pip install "opensky[voice]")'
+        return "available" if voice.available() else 'not installed (pip install "freesky[voice]")'
 
-    check("screen capture", screen)
-    check("mouse and keyboard", gui)
+    if not args.no_screen:
+        check("screen capture", screen)
+        check("mouse and keyboard", gui)
     if backend:
         check(f"{backend.exe} command", plan_cli)
+    elif cfg.provider in LOCAL_PROVIDERS:
+        check("free local model server", local_server)
     else:
         check("API key", api_key)
     check("voice input", voice_check)
@@ -174,6 +206,17 @@ def _cmd_doctor(args) -> int:
     return 0 if ok else 1
 
 
+def _cmd_commands(_args) -> int:
+    from opensky.commands import EXAMPLES, parse
+
+    print("FreeSky local commands (no model call):")
+    for example in EXAMPLES:
+        command = parse(example)
+        if command is not None:
+            print(f"  {example}  ->  {command.done}")
+    return 0
+
+
 def _cmd_engine(_args) -> int:
     from opensky.engine import serve
 
@@ -181,8 +224,8 @@ def _cmd_engine(_args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="opensky", description="Tell your computer what to do.")
-    parser.add_argument("--version", action="version", version=f"opensky {__version__}")
+    parser = argparse.ArgumentParser(prog="freesky", description="Tell your computer what to do.")
+    parser.add_argument("--version", action="version", version=f"freesky {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("engine", help="serve the desktop shell over stdin/stdout (JSON lines)")
@@ -190,25 +233,30 @@ def main(argv: list[str] | None = None) -> int:
     p_run = sub.add_parser("run", help="run one task from the terminal")
     p_run.add_argument("task", nargs="+")
     p_run.add_argument("-y", "--yes", action="store_true", help="approve sensitive actions without asking")
+    p_run.add_argument("--dry-run", action="store_true", help="plan actions without moving the mouse, typing, or opening apps")
     p_run.add_argument("--no-look", action="store_true", help="don't attach a screenshot to the first message")
 
     p_init = sub.add_parser("init", help="write a config file")
-    p_init.add_argument("--provider", help="a preset from `opensky doctor`/Settings, or any name for a custom provider")
+    p_init.add_argument("--local", choices=LOCAL_PROVIDERS, help="free local-first setup with Ollama or LM Studio (no API key)")
+    p_init.add_argument("--provider", help="a preset from `freesky doctor`/Settings, or any name for a custom provider")
     p_init.add_argument("--model")
     p_init.add_argument("--base-url", help="endpoint for a custom provider, e.g. https://api.example.com/v1")
 
     p_doc = sub.add_parser("doctor", help="check your setup")
+    p_doc.add_argument("--no-screen", action="store_true", help="skip screen/mouse checks (headless or CI)")
     p_doc.add_argument("--ping", action="store_true", help="also send a tiny request to the model")
 
+    sub.add_parser("commands", help="list deterministic local commands that need no model")
+
     args = parser.parse_args(argv)
-    handlers = {"run": _cmd_run, "init": _cmd_init, "doctor": _cmd_doctor, "engine": _cmd_engine}
+    handlers = {"run": _cmd_run, "init": _cmd_init, "doctor": _cmd_doctor, "engine": _cmd_engine, "commands": _cmd_commands}
     if args.command is None:  # the desktop app lives in desktop/ and starts the engine itself
         parser.print_help()
         return 0
     try:
         return handlers[args.command](args)
     except ValueError as e:  # configuration problems
-        print(f"opensky: {e}", file=sys.stderr)
+        print(f"freesky: {e}", file=sys.stderr)
         return 2
 
 

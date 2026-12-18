@@ -40,6 +40,7 @@ export interface Settings {
     base_url: string | null;
     mouse_speed: number;
     confirm_all_actions: boolean;
+    dry_run_actions: boolean;
     grab_selection: boolean;
     wake_word: boolean;
     instructions: string;
@@ -54,7 +55,7 @@ export interface Settings {
   ready: boolean;
 }
 
-export interface OpenSkyApi {
+export interface FreeSkyApi {
   request(type: EngineRequest, payload?: Payload): Promise<unknown>;
   command(type: EngineCommand, payload?: Payload): void;
   layout(mode: BarMode, height: number): void;

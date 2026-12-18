@@ -1,4 +1,4 @@
-"""User configuration, stored as JSON in ~/.opensky/config.json."""
+"""User configuration, stored as JSON in ~/.freesky/config.json."""
 
 from __future__ import annotations
 
@@ -9,8 +9,22 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 
+LOCAL_PROVIDERS = ("ollama", "lmstudio")
+
+
+def _env(*names: str) -> str | None:
+    for name in names:
+        if os.environ.get(name):
+            return os.environ[name]
+    return None
+
+
 def config_dir() -> Path:
-    return Path(os.environ.get("OPENSKY_HOME", Path.home() / ".opensky"))
+    return Path(_env("FREESKY_HOME", "OPENSKY_HOME") or Path.home() / ".freesky")
+
+
+def legacy_config_file() -> Path:
+    return Path.home() / ".opensky" / "config.json"
 
 
 def config_file() -> Path:
@@ -20,7 +34,7 @@ def config_file() -> Path:
 # provider -> (base_url, default model, env var holding the API key)
 # Every one of these speaks the OpenAI-compatible Chat Completions API, so any
 # model with vision and tool calling works. Providers not listed here still work
-# as custom providers: `opensky init --provider <name> --base-url <url> --model <id>`.
+# as custom providers: `freesky init --provider <name> --base-url <url> --model <id>`.
 PRESETS: dict[str, tuple[str, str, str | None]] = {
     "openai": ("https://api.openai.com/v1", "gpt-4.1", "OPENAI_API_KEY"),
     "anthropic": ("https://api.anthropic.com/v1/", "claude-sonnet-5-5", "ANTHROPIC_API_KEY"),
@@ -48,7 +62,7 @@ RELATIVE_MODELS = re.compile(r"qwen-?3-?vl", re.I)
 
 @dataclass
 class Config:
-    provider: str = "openai"
+    provider: str = "ollama"  # FreeSky is local-first: no account or API key by default
     base_url: str | None = None
     model: str | None = None
     api_key: str | None = None
@@ -63,6 +77,7 @@ class Config:
 
     mouse_speed: float = 0.15  # seconds per cursor move; 0 = instant
     confirm_all_actions: bool = False
+    dry_run_actions: bool = False  # plan actions without moving the mouse or typing
     mouse_interrupt: bool = True
     grab_selection: bool = True
     wake_word: bool = False  # True: with no task running, act only on sentences that start with "Sky"
@@ -94,16 +109,16 @@ class Config:
             if not base:
                 raise ValueError(
                     f"Set `base_url` for custom provider {self.provider!r}: "
-                    f"opensky init --provider {self.provider!r} --base-url <url>"
+                    f"freesky init --provider {self.provider!r} --base-url <url>"
                 )
             if not model:
                 raise ValueError(
                     f"Set `model` for custom provider {self.provider!r}: "
-                    f"opensky init --provider {self.provider!r} --model <id>"
+                    f"freesky init --provider {self.provider!r} --model <id>"
                 )
             key = (
                 self.api_key
-                or os.environ.get("OPENSKY_API_KEY")
+                or _env("FREESKY_API_KEY", "OPENSKY_API_KEY")
                 or _keychain(self.provider)
                 or "not-needed"
             )
@@ -111,14 +126,14 @@ class Config:
         base, model, env = preset
         key = (
             self.api_key
-            or os.environ.get("OPENSKY_API_KEY")
+            or _env("FREESKY_API_KEY", "OPENSKY_API_KEY")
             or (os.environ.get(env) if env else None)
             or _keychain(self.provider)
             or "not-needed"
         )
         model = self.model or model
         if not model:
-            raise ValueError(f"Set `model` for provider {self.provider!r}: opensky init --model <id>")
+            raise ValueError(f"Set `model` for provider {self.provider!r}: freesky init --model <id>")
         return self.base_url or base, model, key
 
     def relative_coordinates(self) -> bool:
@@ -138,22 +153,24 @@ def _keychain(name: str) -> str | None:
 
 
 _ENV_OVERRIDES = {
-    "OPENSKY_PROVIDER": "provider",
-    "OPENSKY_MODEL": "model",
-    "OPENSKY_BASE_URL": "base_url",
+    "provider": ("FREESKY_PROVIDER", "OPENSKY_PROVIDER"),
+    "model": ("FREESKY_MODEL", "OPENSKY_MODEL"),
+    "base_url": ("FREESKY_BASE_URL", "OPENSKY_BASE_URL"),
 }
 
 
 def load_config(path: Path | None = None) -> Config:
     path = path or config_file()
+    if not path.exists() and legacy_config_file().exists():
+        path = legacy_config_file()  # read an OpenSky config until FreeSky saves its own
     data: dict = {}
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
     known = {f.name for f in fields(Config)}
     cfg = Config(**{k: v for k, v in data.items() if k in known})
-    for env, attr in _ENV_OVERRIDES.items():
-        if os.environ.get(env):
-            setattr(cfg, attr, os.environ[env])
+    for attr, names in _ENV_OVERRIDES.items():
+        if value := _env(*names):
+            setattr(cfg, attr, value)
     return cfg
 
 

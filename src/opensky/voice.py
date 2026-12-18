@@ -3,7 +3,7 @@
 Transcription runs on this PC with Parakeet (parakeet.py), or with Whisper (faster-whisper,
 base.en) until Parakeet is fetched: about 0.55 s for a short command on a laptop CPU, measured. It starts while the speaker is
 still pausing, so most of that time is gone by the moment the sentence ends. Without it, a speech-to-text API.
-Needs the optional extra: pip install "opensky[voice]".
+Needs the optional extra: pip install "freesky[voice]".
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ MAX_SECONDS = 20.0
 LOCAL_MODEL = "base.en"  # tiny.en heard "Open Chrome" as "Open Curl"; base.en got it, measured
 
 
-# Held while OpenSky talks. Restarting the sound system under an open stream crashes the process.
+# Held while FreeSky talks. Restarting the sound system under an open stream crashes the process.
 PLAYING = threading.Lock()
 
 
@@ -126,7 +126,7 @@ class Recorder:
         self._open_lock = threading.Lock()  # opening/closing the stream is one owned operation
         self.version = 0  # goes up whenever the speaker goes on after a pause
         self.heard_at = 0.0  # when sound last came in from the microphone
-        self.deaf: Callable[[], bool] = lambda: False  # true while OpenSky itself is talking
+        self.deaf: Callable[[], bool] = lambda: False  # true while FreeSky itself is talking
 
     @property
     def recording(self) -> bool:
@@ -155,7 +155,7 @@ class Recorder:
                 if not self.microphone:
                     raise
                 # The chosen microphone was unplugged: fall back to the default
-                # rather than leaving OpenSky deaf.
+                # rather than leaving FreeSky deaf.
                 logging.getLogger(__name__).warning(
                     "microphone %r could not be opened; using the system default", self.microphone, exc_info=True)
                 self._stream = self._open(sd, None, callback)

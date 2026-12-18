@@ -39,7 +39,7 @@ body.bar-page {
   flex: none;
 }
 
-/* what OpenSky heard; before anything is said, a hint */
+/* what FreeSky heard; before anything is said, a hint */
 .heard {
   flex: 1;
   min-width: 0;

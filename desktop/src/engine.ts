@@ -24,17 +24,17 @@ const MAX_RESTART_DELAY_MS = 10_000;
 /** Windows bundles its engine, while macOS packages use the user-installed CLI. */
 export function engineCommand(): Command {
   const windows = process.platform === 'win32';
-  const python = process.env.OPENSKY_PYTHON;
+  const python = process.env.FREESKY_PYTHON || process.env.OPENSKY_PYTHON;
   if (app.isPackaged) {
-    if (python) return { file: python, args: ['-m', 'opensky', 'engine'] };
+    if (python) return { file: python, args: ['-m', 'freesky', 'engine'] };
     const file = windows
-      ? path.join(process.resourcesPath, 'opensky-engine', 'opensky-engine.exe')
-      : path.join(app.getPath('home'), '.local', 'bin', 'opensky');
+      ? path.join(process.resourcesPath, 'freesky-engine', 'freesky-engine.exe')
+      : path.join(app.getPath('home'), '.local', 'bin', 'freesky');
     return { file, args: ['engine'] };
   }
   const repo = path.resolve(app.getAppPath(), '..');
   const venvPython = windows ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
-  return { file: python || path.join(repo, '.venv', venvPython), args: ['-m', 'opensky', 'engine'], cwd: repo };
+  return { file: python || path.join(repo, '.venv', venvPython), args: ['-m', 'freesky', 'engine'], cwd: repo };
 }
 
 export class Engine extends EventEmitter<{ event: [EngineEvent] }> {
@@ -66,7 +66,7 @@ export class Engine extends EventEmitter<{ event: [EngineEvent] }> {
         PATH: enginePath,
         PYTHONUTF8: '1',
         PYTHONUNBUFFERED: '1',
-        OPENSKY_SHELL_PID: String(process.pid), // the engine tells the bar apart from the user's app by it
+        FREESKY_SHELL_PID: String(process.pid), // the engine tells the bar apart from the user's app by it
       },
     });
     this.proc = proc;

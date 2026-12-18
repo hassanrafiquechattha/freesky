@@ -3,11 +3,11 @@ import './bar.css';
 import logo from '../logo.svg';
 import type { BarMode, EngineEvent } from '../shared/ipc';
 
-// OpenSky is driven by voice: the microphone is always on, and the bar shows what it heard,
+// FreeSky is driven by voice: the microphone is always on, and the bar shows what it heard,
 // what it is doing and what it found. There is nothing to type.
 
 const FEED_LINES = 6;
-const api = window.opensky;
+const api = window.freesky;
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 const root = $('.bar');

@@ -26,16 +26,16 @@ TURN_TIMEOUT = 120
 STARTUP_TIMEOUT = 60
 INTERRUPT_TIMEOUT = 10
 # Everything a screen planner never uses. Left on, Codex starts the user's MCP servers and sends tool and skill
-# descriptions with every conversation: 18,800 prompt tokens before OpenSky's own, against 9,800 (measured).
+# descriptions with every conversation: 18,800 prompt tokens before FreeSky's own, against 9,800 (measured).
 LEAN_FEATURES = (
     "apps", "plugins", "remote_plugin", "plugin_sharing", "skill_search", "skill_mcp_dependency_install", "hooks",
     "shell_tool", "unified_exec", "shell_snapshot", "multi_agent", "computer_use", "browser_use", "browser_use_external",
     "in_app_browser", "image_generation", "view_image", "goals", "sleep_tool", "tool_suggest", "memories",
 )
 PLANNER = (
-    "You are the planner inside OpenSky, a desktop assistant. Each message brings the user's request or "
+    "You are the planner inside FreeSky, a desktop assistant. Each message brings the user's request or "
     "the results of the last actions, plus a screenshot. Decide the next UI actions and return them as data; "
-    "OpenSky carries them out and shows you the screen again."
+    "FreeSky carries them out and shows you the screen again."
 )
 
 
@@ -91,7 +91,7 @@ class AppServer:
         self.next_id = 0
         self.lock = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
-        self.call("initialize", {"clientInfo": {"name": "opensky", "version": __version__}}, STARTUP_TIMEOUT)
+        self.call("initialize", {"clientInfo": {"name": "freesky", "version": __version__}}, STARTUP_TIMEOUT)
         self._send({"method": "initialized"})
 
     def _read(self) -> None:
