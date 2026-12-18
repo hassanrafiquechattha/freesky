@@ -25,6 +25,7 @@ def test_legacy_opensky_env_and_config_are_read(tmp_path, monkeypatch):
     legacy.mkdir()
     (legacy / "config.json").write_text(json.dumps({"provider": "lmstudio", "model": "local-x"}))
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() on Windows
     monkeypatch.delenv("FREESKY_HOME", raising=False)
     monkeypatch.delenv("OPENSKY_HOME", raising=False)
     monkeypatch.setenv("OPENSKY_MODEL", "legacy-model")
