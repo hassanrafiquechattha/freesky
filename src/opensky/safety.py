@@ -49,6 +49,17 @@ def redact(text: object) -> str:
     return _LONG_TOKEN.sub("[token]", out)
 
 
+def redact_value(value):
+    """Recursively redact strings in JSON-like tool arguments."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {str(k): ("[redacted]" if re.search(r"password|passwd|api[_-]?key|token|secret|otp|pin", str(k), re.I) else redact_value(v)) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_value(v) for v in value]
+    return value
+
+
 def risky_control(control: str) -> bool:
     return bool(_RISKY_CONTROL.search(control))
 

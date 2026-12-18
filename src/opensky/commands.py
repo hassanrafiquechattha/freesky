@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import math
 import re
+import sys
+from pathlib import Path
 from dataclasses import dataclass, replace
 
-Step = tuple  # ("press", [keys]) | ("type", text) | ("scroll", clicks, + is up)
+Step = tuple  # ("press", [keys]) | ("type", text) | ("scroll", clicks) | ("open_path", folder)
 
 SCROLL = 5
 SCROLL_A_LOT = 15
@@ -27,6 +29,8 @@ OBJECT = r"(?:\s+(?:it|this|that|the (?:page|text|file|window|tab|screen|documen
 class Command:
     done: str  # what to tell the user afterwards
     steps: list[Step]
+    platforms: tuple[str, ...] | None = None  # None: every platform
+    supported: bool = True
 
 
 def _keys(*keys: str) -> list[Step]:
@@ -91,6 +95,27 @@ TABLE: list[tuple[str, str, list[Step]]] = [
     (r"lock (?:the )?(?:pc|computer|screen)", "Locked the computer.", _keys("win", "l")),
 ]
 
+# Media keys are reliable through pyautogui on Windows/Linux; macOS needs a
+# different route, so those commands explain themselves instead of guessing.
+MEDIA_PLATFORMS = ("win32", "linux")
+MEDIA_TABLE: list[tuple[str, str, list[Step]]] = [
+    (r"(?:play|pause|resume)(?: the)?(?: music| media| video| playback)?|play ?pause", "Toggled play/pause.", _keys("playpause")),
+    (r"(?:next|skip)(?: the)?(?: track| song)?|next track|skip song", "Skipped to the next track.", _keys("nexttrack")),
+    (r"(?:previous|prev|last)(?: track| song)|previous track|previous song", "Went to the previous track.", _keys("prevtrack")),
+    (r"stop(?: the)?(?: music| media| playback)", "Stopped playback.", _keys("stop")),
+]
+
+FOLDERS = {
+    "downloads": "Downloads",
+    "documents": "Documents",
+    "desktop": "Desktop",
+    "pictures": "Pictures",
+    "music": "Music",
+    "videos": "Videos",
+    "home": "",
+}
+FOLDER_RE = re.compile(r"^(?:open(?: my| the)? (?P<folder>downloads|documents|desktop|pictures|music|videos|home)(?: folder)?|show(?: my| the)? (?P<show_folder>downloads|documents|desktop|pictures|music|videos|home) folder)$", re.I)
+
 # "Again" right after one of these does it once more: moving through a page, a zoom, the volume, tabs.
 AGAIN_PRESSES = {("ctrl", "add"), ("ctrl", "subtract"), ("volumeup",), ("volumedown",), ("pagedown",), ("pageup",),
                  ("ctrl", "tab"), ("ctrl", "shift", "tab")}
@@ -108,10 +133,12 @@ EXAMPLES = [
     "volume up", "volume down", "mute", "take a screenshot", "open emoji panel",
     "open clipboard history", "start dictation", "task view", "snap window left",
     "snap window right", "open quick settings", "open notifications", "lock the computer",
-    "type hello world",
+    "pause", "next track", "previous track", "stop playback", "open downloads",
+    "open documents", "open desktop folder", "open pictures", "type hello world",
 ]
 
-COMPILED = [(re.compile(rf"^(?:{phrase})$", re.I), done, steps) for phrase, done, steps in TABLE]
+COMPILED = [(re.compile(rf"^(?:{phrase})$", re.I), done, steps, None) for phrase, done, steps in TABLE]
+COMPILED += [(re.compile(rf"^(?:{phrase})$", re.I), done, steps, MEDIA_PLATFORMS) for phrase, done, steps in MEDIA_TABLE]
 TYPE_RE = re.compile(r"^(?:type|write)\s*:?\s+(?P<text>.+)$", re.I | re.S)
 NOT_DICTATION = re.compile(r"^(?:an?|the|my|me|some|up|down|out|about)\b", re.I)  # "write an email": a task
 
@@ -126,7 +153,7 @@ def _clean(text: str) -> str:
     return text
 
 
-def parse(text: str) -> Command | None:
+def parse(text: str, platform: str | None = None) -> Command | None:
     said = _clean(text)
     if not said or len(said) > MAX_COMMAND:
         return None
@@ -138,24 +165,35 @@ def parse(text: str) -> Command | None:
             return Command(f"Typed “{words}”.", [("type", words)])
         return None
     said = TRAILING.sub("", said.rstrip(" .,!?"))
-    for pattern, done, steps in COMPILED:
+    folder = FOLDER_RE.match(said)
+    if folder:
+        name = (folder["folder"] or folder["show_folder"]).lower()
+        label = "home folder" if name == "home" else f"{FOLDERS[name]} folder"
+        return Command(f"Opened the {label}.", [("open_path", FOLDERS[name])])
+    for pattern, done, steps, platforms in COMPILED:
         match = pattern.match(said)
         if match:
+            if platform is not None and platforms is not None and platform not in platforms:
+                return Command(
+                    f"That media command is not supported on {platform} yet; use the app's own controls for now.",
+                    [], platforms=platforms, supported=False,
+                )
             if not steps:  # a key named in the sentence
                 key = match.group(1).lower()
-                return Command(done.format(key), [("press", [key])])
-            return Command(done, list(steps))
+                return Command(done.format(key), [("press", [key])], platforms=platforms)
+            return Command(done, list(steps), platforms=platforms)
     return None
 
 
 def _repeatable(command: Command) -> bool:
-    return all(step[0] == "scroll" or (step[0] == "press" and tuple(step[1]) in AGAIN_PRESSES) for step in command.steps)
+    return command.supported and bool(command.steps) and all(step[0] == "scroll" or (step[0] == "press" and tuple(step[1]) in AGAIN_PRESSES) for step in command.steps)
 
 
 class Recall:
     """Parses commands and remembers the last one, so "again" or "a little more" repeats it."""
 
-    def __init__(self) -> None:
+    def __init__(self, platform: str | None = None) -> None:
+        self.platform = sys.platform if platform is None else platform
         self.last: Command | None = None
         self.at = -math.inf
 
@@ -169,7 +207,7 @@ class Recall:
                 return self.last
             return replace(self.last, steps=[("scroll", round(s[1] / 2)) if s[0] == "scroll" else s
                                              for s in self.last.steps])  # a key press can't be halved
-        command = parse(text)
+        command = parse(text, platform=self.platform)
         if command is not None and _repeatable(command):
             self.last, self.at = command, now
         return command
@@ -184,3 +222,6 @@ def run(command: Command, executor) -> None:
             executor.type_text(step[1])
         elif kind == "scroll":
             executor.scroll(step[1])
+        elif kind == "open_path":
+            target = Path.home() / step[1] if step[1] else Path.home()
+            executor.open(str(target))

@@ -75,3 +75,39 @@ def test_again_needs_something_recent_and_harmless_to_repeat():
     assert recall.parse("again", now=20) is None  # too long ago
     recall.parse("close the tab", now=30)
     assert recall.parse("again", now=31) is None  # closing is not repeated on one word
+
+
+@pytest.mark.parametrize("said, steps", [
+    ("Pause.", [("press", ["playpause"])]),
+    ("Resume playback.", [("press", ["playpause"])]),
+    ("Next track.", [("press", ["nexttrack"])]),
+    ("Skip song.", [("press", ["nexttrack"])]),
+    ("Previous song.", [("press", ["prevtrack"])]),
+    ("Stop playback.", [("press", ["stop"])]),
+    ("Open downloads.", [("open_path", "Downloads")]),
+    ("Open my documents folder.", [("open_path", "Documents")]),
+    ("Show desktop folder.", [("open_path", "Desktop")]),
+    ("Open home folder.", [("open_path", "")]),
+])
+def test_media_and_folder_commands(said, steps):
+    command = parse(said, platform="win32")
+    assert command is not None and command.supported and command.steps == steps
+
+
+def test_media_commands_explain_unsupported_platform():
+    command = parse("next track", platform="darwin")
+    assert command is not None
+    assert command.supported is False
+    assert command.steps == []
+    assert "not supported on darwin" in command.done
+
+
+def test_folder_command_runs_through_executor_open(tmp_path, monkeypatch):
+    from opensky.commands import run
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    opened = []
+    executor = type("E", (), {"open": lambda self, target: opened.append(target)})()
+    run(parse("open downloads", platform="linux"), executor)
+    assert opened == [str(tmp_path / "Downloads")]

@@ -152,6 +152,8 @@ OPEN_RE = re.compile(r"^(?:please\s+)?(?:open|launch|start|run)\s+(?P<app>[\w\s+
 def quick_open(text: str, find_app: Callable[[str], str | None] | None = None) -> tuple[str, str] | None:
     """For "open chrome" and the like: (name, program) to start right away, without the model."""
     match = OPEN_RE.match(text.strip())
+    if match and match["app"].strip().lower() in {"downloads", "documents", "desktop", "pictures", "music", "videos", "home", "downloads folder", "documents folder", "desktop folder"}:
+        return None  # deterministic folder commands handle these
     if not match or re.search(r"\b(and|then|with|in|on|to)\b", match["app"], re.I):
         return None  # anything more than one app is a task for the model
     resolver = find_app if find_app is not None else (_find_mac_app if sys.platform == "darwin" else find)

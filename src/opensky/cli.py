@@ -3,17 +3,39 @@
     freesky run "task"   run one task from the terminal
     freesky engine       serve the desktop app (desktop/) over stdin and stdout
     freesky init         write a default config file
+    freesky setup        recommend a free local model for this machine
+    freesky models       local model recommendations
     freesky doctor       check that everything FreeSky needs works
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
 from opensky import __version__
 from opensky.bridges import BACKENDS
 from opensky.config import LOCAL_PROVIDERS, PRESETS, config_file, load_config, save_config
+
+
+def _emit_plan(agent, answer: str, fmt: str, out: str | None) -> None:
+    from opensky.plan import render_plan
+
+    plan = agent.plan
+    plan.answer = answer
+    chosen = fmt
+    if chosen == "auto":
+        suffix = Path(out).suffix.lower() if out else ""
+        chosen = "json" if suffix == ".json" else "markdown" if suffix in (".md", ".markdown") else "text"
+    rendered = render_plan(plan, chosen)
+    if out:
+        path = Path(out).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(rendered, encoding="utf-8")
+        print(f"Wrote dry-run plan to {path}", file=sys.stderr)
+    print(rendered, end="" if rendered.endswith("\n") else "\n")
 
 
 def _cmd_run(args) -> int:
@@ -56,8 +78,16 @@ def _cmd_run(args) -> int:
         dry_run=args.dry_run or cfg.dry_run_actions,
         on_event=on_event,
     )
+    dry_run = args.dry_run or cfg.dry_run_actions
     try:
-        print(agent.run(" ".join(args.task), look=not args.no_look))
+        answer = agent.run(" ".join(args.task), look=not args.no_look)
+        if dry_run:
+            _emit_plan(agent, answer, args.plan_format, args.plan_out)
+        else:
+            if args.plan_out:
+                print("freesky: --plan-out only applies with --dry-run", file=sys.stderr)
+                return 2
+            print(answer)
     except KeyboardInterrupt:
         print("Stopped.")
         return 130
@@ -101,6 +131,37 @@ def _cmd_init(args) -> int:
     elif env := PRESETS[cfg.provider][2]:  # None: a local server, which needs no key
         print(f"Set your API key in the {env} environment variable (or FREESKY_API_KEY; legacy OPENSKY_API_KEY also works).")
     return 0
+
+
+def _cmd_setup(args) -> int:
+    from opensky.local_setup import format_setup_report, setup_report
+
+    provider = args.local or "ollama"
+    report = setup_report(provider, base_url=args.base_url, check_server=not args.no_check)
+    if args.apply:
+        cfg = load_config()
+        cfg.provider = provider
+        cfg.base_url = args.base_url
+        cfg.model = report["recommendation"]["model"]
+        path = save_config(cfg)
+        report["config_written"] = str(path)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(format_setup_report(report))
+        if args.apply:
+            print(f"  Config written: {report['config_written']} (no model was downloaded)")
+    return 0
+
+
+def _cmd_models(args) -> int:
+    if args.models_command != "recommend":
+        print("Usage: freesky models recommend [--provider ollama|lmstudio] [--json]")
+        return 2
+    # Reuse the setup report; models recommend is the read-only spelling.
+    args.local = args.provider
+    args.apply = False
+    return _cmd_setup(args)
 
 
 def _cmd_doctor(args) -> int:
@@ -235,12 +296,31 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("-y", "--yes", action="store_true", help="approve sensitive actions without asking")
     p_run.add_argument("--dry-run", action="store_true", help="plan actions without moving the mouse, typing, or opening apps")
     p_run.add_argument("--no-look", action="store_true", help="don't attach a screenshot to the first message")
+    p_run.add_argument("--plan-format", choices=("auto", "text", "json", "markdown"), default="auto",
+                       help="dry-run plan format (default: text, or by --plan-out extension)")
+    p_run.add_argument("--plan-out", help="write the dry-run plan to this .json/.md/.txt file")
 
     p_init = sub.add_parser("init", help="write a config file")
     p_init.add_argument("--local", choices=LOCAL_PROVIDERS, help="free local-first setup with Ollama or LM Studio (no API key)")
     p_init.add_argument("--provider", help="a preset from `freesky doctor`/Settings, or any name for a custom provider")
     p_init.add_argument("--model")
     p_init.add_argument("--base-url", help="endpoint for a custom provider, e.g. https://api.example.com/v1")
+
+    p_setup = sub.add_parser("setup", help="recommend a free local model for this machine (downloads nothing)")
+    p_setup.add_argument("--local", nargs="?", const="ollama", choices=LOCAL_PROVIDERS,
+                         help="local provider to plan for (default: ollama)")
+    p_setup.add_argument("--base-url", help="local server endpoint to check")
+    p_setup.add_argument("--no-check", action="store_true", help="do not check whether the local server is reachable")
+    p_setup.add_argument("--apply", action="store_true", help="write the recommended local provider/model to config (still downloads nothing)")
+    p_setup.add_argument("--json", action="store_true", help="print the setup report as JSON")
+
+    p_models = sub.add_parser("models", help="local model guidance")
+    models_sub = p_models.add_subparsers(dest="models_command")
+    p_recommend = models_sub.add_parser("recommend", help="recommend a free local vision model")
+    p_recommend.add_argument("--provider", choices=LOCAL_PROVIDERS, default="ollama")
+    p_recommend.add_argument("--base-url", help="local server endpoint to check")
+    p_recommend.add_argument("--no-check", action="store_true", help="do not check whether the local server is reachable")
+    p_recommend.add_argument("--json", action="store_true", help="print the recommendation as JSON")
 
     p_doc = sub.add_parser("doctor", help="check your setup")
     p_doc.add_argument("--no-screen", action="store_true", help="skip screen/mouse checks (headless or CI)")
@@ -249,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("commands", help="list deterministic local commands that need no model")
 
     args = parser.parse_args(argv)
-    handlers = {"run": _cmd_run, "init": _cmd_init, "doctor": _cmd_doctor, "engine": _cmd_engine, "commands": _cmd_commands}
+    handlers = {"run": _cmd_run, "init": _cmd_init, "setup": _cmd_setup, "models": _cmd_models, "doctor": _cmd_doctor, "engine": _cmd_engine, "commands": _cmd_commands}
     if args.command is None:  # the desktop app lives in desktop/ and starts the engine itself
         parser.print_help()
         return 0

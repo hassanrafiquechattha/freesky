@@ -20,6 +20,7 @@ from typing import Callable, Iterator
 
 from opensky import elements as uia
 from opensky import safety
+from opensky.plan import DryRunPlan
 from opensky.tools import APP_START, ToolBox, ToolResult
 
 log = logging.getLogger("freesky.agent")
@@ -144,6 +145,7 @@ class Agent:
         self.instructions = instructions.strip()
         self.clock = clock
         self.stop_event = threading.Event()
+        self.plan = DryRunPlan(task="")
         self._notes: queue.SimpleQueue[str] = queue.SimpleQueue()
         self._hold_until = 0.0
         self.messages: list[dict] = []
@@ -206,6 +208,7 @@ class Agent:
     # -- loop ---------------------------------------------------------------
 
     def run(self, user_text: str, context: dict | None = None, look: bool = True) -> str:
+        self.plan = DryRunPlan(task=user_text)
         self.stop_event.clear()
         self._hold_until = 0.0
         while not self._notes.empty():  # notes meant for an earlier task
@@ -224,11 +227,14 @@ class Agent:
         self.messages.append({"role": "user", "content": content})
 
         try:
-            return self._loop()
+            answer = self._loop()
+            self.plan.answer = answer
+            return answer
         except Stopped:
             self._answer_dangling_calls()
             self.messages.append({"role": "user", "content": "[The user stopped you.]"})
             self.on_event("status", "Stopped")
+            self.plan.answer = "Stopped."
             return "Stopped."
 
     def _log_step(self, step: int, model: float, actions: float, settle: float, screenshot: float) -> None:
@@ -374,7 +380,11 @@ class Agent:
         control = uia.describe(el) if el is not None else None
         desc = safety.describe(name, args, control)
         self.on_event("tool", desc)
-        if self.dry_run and (safety.is_action(name) or name in ("point", "annotate", "say", "clear_annotations", "style_captions")):
+        if self.dry_run:
+            review = safety.needs_review(name, args, self.confirm_all, control)
+            self.plan.add(name, desc, args, needs_review=review)
+            if name == "screenshot":
+                return self.toolbox.call(name, args)  # observation only; helps the model plan the next step
             return ToolResult(f"Dry run: would run {desc}. No mouse, keyboard, app or overlay action was taken.", ok=True)
         if safety.needs_review(name, args, self.confirm_all, control):
             self.toolbox.show_target(args)
