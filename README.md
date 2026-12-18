@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 # Run the exact ollama pull command FreeSky recommends for your RAM/GPU.
 # FreeSky itself never downloads a model for you.
 .venv\Scripts\freesky.exe doctor
-.venv\Scripts\freesky.exe run --dry-run "open the Wi-Fi settings"
+.venv\Scripts\freesky.exe run --dry-run "open the Wi-Fi settings"  # private: sends no screenshot
 ```
 
 When the dry run looks right, remove `--dry-run` to let FreeSky act. It will
@@ -77,7 +77,7 @@ cd freesky
 .venv/bin/freesky setup --local ollama
 # Run the exact ollama pull command FreeSky recommends for your RAM/GPU.
 .venv/bin/freesky doctor
-.venv/bin/freesky run --dry-run "open example.com and scroll to the bottom"
+.venv/bin/freesky run --dry-run "open example.com and scroll to the bottom"  # private: sends no screenshot
 ```
 
 Linux screen capture/input works best in an X11 session. macOS needs Screen
@@ -124,18 +124,33 @@ FreeSky controls a real mouse and keyboard, so the defaults matter:
 
 - Sensitive actions require review: sending, posting, deleting, paying,
   submitting, publishing, transferring, uninstalling, authorizing or granting
-  access.
-- Risky controls are caught by name even if the model forgets to flag them.
+  access. A whole model turn is preflighted, so review happens before any
+  setup typing/clicking in the same batch runs.
+- Risky controls are caught by name even if the model forgets to flag them,
+  including coordinate clicks/drags hit-tested against the Windows UI
+  Automation control list. On platforms without that list, coordinate
+  targets cannot be named this way — a known limitation.
+- Voice consent: the wake word ("Sky") is on by default (the hotkey/mic
+  button wakes FreeSky for one sentence), destructive local commands ask
+  first, a spoken "yes" cannot confirm send/pay/delete/grant actions (press
+  Allow on screen), and Start with Windows is opt-in from the tray.
 - Executable/installer/script targets require review.
 - **Dry-run mode** plans actions without moving the mouse, typing, opening
   apps or drawing overlays: `freesky run --dry-run "..."`, or enable it in
-  Settings. The CLI prints a numbered plan and can export it with
-  `--plan-out plan.md` or `--plan-out plan.json` (`--plan-format` forces
-  text, Markdown or JSON). Exported arguments are secret-redacted.
+  Settings. Dry-run is **private by default**: no screenshot, window title
+  or selected text is sent to the provider, and the screenshot tool captures
+  nothing; add `--look` only if you want the model to plan from your screen
+  (with a cloud provider that screenshot leaves your PC). The CLI prints a
+  numbered plan and can export it with `--plan-out plan.md` or
+  `--plan-out plan.json` (`--plan-format` forces text, Markdown or JSON).
+  Exported arguments are secret-redacted and plan files are owner-only
+  where the OS supports it.
 - Action descriptions and optional word logs redact emails, URL query strings,
   password/token assignments, long tokens and card-like numbers.
 - API keys, when you choose a cloud provider, live in the OS credential store,
-  never in `config.json`.
+  never in `config.json`, and are bound to one endpoint origin: a stored key
+  is never sent to a different typed endpoint, and real keys over
+  non-loopback `http://` are refused.
 - Screenshots and microphone audio are not stored by FreeSky. Logs omit what
   you said unless you explicitly enable `FREESKY_LOG_WORDS=1`; even then,
   common secrets are redacted.
@@ -259,12 +274,17 @@ before opening it.
 
 ## Roadmap
 
-- Signed Windows installer
-- First-run local-model picker in the desktop app (CLI guidance shipped in v0.5.0)
-- More app-specific safe actions
-- Better dry-run plan view in the desktop bar (CLI numbered/Markdown/JSON export shipped in v0.5.0)
-- macOS packaging polish and Wayland support investigation
-- Demo video and screenshots from the FreeSky UI
+1. Windows release polish and demo: signed installer, hero GIF, screenshots,
+   a 60-second demo and honest proof points from real use.
+2. Guide mode (show, don't act) and Private App modes.
+3. Safety-gated MCP server.
+4. Saved workflows.
+5. Per-app policies.
+6. Roman Urdu / Urdu commands.
+
+Also planned: first-run local-model picker in the desktop app (CLI guidance
+shipped in v0.5.0), better dry-run plan view in the desktop bar, macOS
+packaging polish and Wayland support investigation.
 
 ## Attribution
 

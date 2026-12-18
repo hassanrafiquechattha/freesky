@@ -99,14 +99,7 @@ function setStartWithWindows(on: boolean): void {
   if (installed) app.setLoginItemSettings(loginItem(on));
 }
 
-/** On by default: the first run of an installed FreeSky turns it on; after that the tray switch decides. */
-function startWithWindowsOnFirstRun(): void {
-  if (!installed) return;
-  const marker = path.join(app.getPath('userData'), 'start-with-windows-set');
-  if (fs.existsSync(marker)) return;
-  setStartWithWindows(true);
-  fs.writeFileSync(marker, '');
-}
+// Autostart is opt-in only: use the tray "Start with Windows" switch. First run never enables it.
 
 // -- windows ------------------------------------------------------------------
 
@@ -376,7 +369,6 @@ void app.whenReady().then(() => {
   createBar();
   createBeacon();
   screen.on('display-metrics-changed', placeBeacon);
-  startWithWindowsOnFirstRun();
   createTray();
   engine.on('event', route);
   engine.start();

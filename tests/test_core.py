@@ -176,14 +176,14 @@ def test_custom_provider_resolves_from_config(monkeypatch):
     assert key == "not-needed"
 
 
-def test_custom_provider_key_from_env_then_keychain(monkeypatch, no_keychain):
-    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
+def test_custom_provider_key_is_origin_bound(monkeypatch, no_keychain):
+    # Generic env keys and unbound legacy keychain entries never follow a typed endpoint.
     monkeypatch.setenv("FREESKY_API_KEY", "sk-env")
-    assert Config(provider="acme", base_url="http://localhost:9999/v1", model="m").resolve()[2] == "sk-env"
-
-    monkeypatch.delenv("FREESKY_API_KEY", raising=False)
-    no_keychain["acme"] = "sk-chain"
-    assert Config(provider="acme", base_url="http://localhost:9999/v1", model="m").resolve()[2] == "sk-chain"
+    no_keychain["acme"] = "sk-unbound"
+    cfg = Config(provider="acme", base_url="http://localhost:9999/v1", model="m")
+    assert cfg.resolve()[2] == "not-needed"
+    no_keychain["acme@http://localhost:9999"] = "sk-bound"
+    assert cfg.resolve()[2] == "sk-bound"
 
 
 # -- voice ------------------------------------------------------------------

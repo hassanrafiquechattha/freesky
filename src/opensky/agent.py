@@ -4,8 +4,8 @@ Older computer-use agents spend a whole model round trip asking for a
 screenshot after every action. FreeSky instead attaches a fresh screenshot
 automatically once a batch of actions settles, and lets the model chain several
 actions per turn. That halves the round trips for most tasks. The reply is
-streamed, and each action runs as soon as the model has finished writing it,
-while it is still writing the next.
+streamed, but a whole turn is buffered and preflighted before any action
+runs, so a sensitive step later in a batch is reviewed before setup actions.
 """
 
 from __future__ import annotations
@@ -128,6 +128,7 @@ class Agent:
         confirm: Confirm | None = None,
         confirm_all: bool = False,
         dry_run: bool = False,
+        dry_run_look: bool = False,  # explicit opt-in: dry-run may send screenshot/context to the provider
         on_event: OnEvent | None = None,
         instructions: str = "",
         clock: Callable[[], float] = time.monotonic,
@@ -141,6 +142,7 @@ class Agent:
         self.confirm = confirm
         self.confirm_all = confirm_all
         self.dry_run = dry_run
+        self.dry_run_look = dry_run_look
         self.on_event = on_event or (lambda kind, text: None)
         self.instructions = instructions.strip()
         self.clock = clock
@@ -213,6 +215,11 @@ class Agent:
         self._hold_until = 0.0
         while not self._notes.empty():  # notes meant for an earlier task
             self._notes.get_nowait()
+        if self.dry_run and not self.dry_run_look:
+            # Private dry-run default: no screenshot, window title or selected
+            # text leaves the machine for planning.
+            context = None
+            look = False
         parts = [user_text]
         if context:
             if context.get("window"):
@@ -264,17 +271,38 @@ class Agent:
             shots, replies = [], []
             action_time = 0.0
             try:
-                for call in turn:  # each call runs as soon as the model has finished writing it
+                calls = list(turn)  # buffer/preflight the whole turn before any mutation
+                self._check_stop()
+                if calls and turn.content and not told:
+                    self.on_event("assistant", turn.content)
+                    told = True
+                preflight = [self._preflight(call) for call in calls]
+                batch_approved = False
+                if calls and not self.dry_run and not self._held() and any(p[2] for p in preflight):
+                    listing = "\n".join(f"{i}. {p[1]}" for i, p in enumerate(preflight, 1))
+                    for call in calls:
+                        self.toolbox.show_target(self._args(call))
+                    if self.confirm is None or not self.confirm(
+                        f"Allow this batch? Nothing has run yet.\n{listing}"
+                    ):
+                        self.on_event("status", "Declined")
+                        replies.extend(
+                            (call.id, "The user declined this batch before any action ran. "
+                                      "Ask what they want instead, or try another way.")
+                            for call in calls
+                        )
+                        all_ok = False
+                        calls = []
+                    else:
+                        batch_approved = True
+                for call in calls:
                     self._check_stop()
-                    if turn.content and not told:
-                        self.on_event("assistant", turn.content)
-                        told = True
-                    if self._held():  # the rest of the batch was planned on a screen the user is changing
+                    if self._held():  # the batch was planned on a screen the user is changing
                         replies.append((call.id, TOOK_OVER))
                         all_ok = False
                         continue
                     action_start = self.clock()
-                    result = self._run_call(call)
+                    result = self._run_call(call, preapproved=batch_approved)
                     action_time += self.clock() - action_start
                     acted = acted or result.acted
                     slow = slow or result.slow
@@ -367,7 +395,21 @@ class Agent:
     def _tool_reply(self, call_id: str, text: str) -> None:
         self.messages.append({"role": "tool", "tool_call_id": call_id, "content": text})
 
-    def _run_call(self, call) -> ToolResult:
+    def _args(self, call) -> dict:
+        try:
+            args = json.loads(call.function.arguments or "{}")
+            return args if isinstance(args, dict) else {}
+        except (json.JSONDecodeError, ValueError):
+            return {}
+
+    def _preflight(self, call) -> tuple[dict, str, bool]:
+        args = self._args(call)
+        control = self.toolbox.control_at(call.function.name, args)
+        desc = safety.describe(call.function.name, args, control)
+        review = safety.needs_review(call.function.name, args, self.confirm_all, control)
+        return args, desc, review
+
+    def _run_call(self, call, preapproved: bool = False) -> ToolResult:
         name = call.function.name
         try:
             args = json.loads(call.function.arguments or "{}")
@@ -376,17 +418,18 @@ class Agent:
         except (json.JSONDecodeError, ValueError) as e:
             return ToolResult(f"Error: bad arguments ({e}).", ok=False)
 
-        el = self.toolbox.element(args)
-        control = uia.describe(el) if el is not None else None
+        control = self.toolbox.control_at(name, args)
         desc = safety.describe(name, args, control)
         self.on_event("tool", desc)
         if self.dry_run:
             review = safety.needs_review(name, args, self.confirm_all, control)
             self.plan.add(name, desc, args, needs_review=review)
             if name == "screenshot":
-                return self.toolbox.call(name, args)  # observation only; helps the model plan the next step
+                if self.dry_run_look:
+                    return self.toolbox.call(name, args)  # explicitly allowed observation
+                return ToolResult("Dry run: would take a screenshot. Private dry-run captured nothing.", ok=True)
             return ToolResult(f"Dry run: would run {desc}. No mouse, keyboard, app or overlay action was taken.", ok=True)
-        if safety.needs_review(name, args, self.confirm_all, control):
+        if not preapproved and safety.needs_review(name, args, self.confirm_all, control):
             self.toolbox.show_target(args)
             if self.confirm is None or not self.confirm(desc):
                 self.on_event("status", "Declined")

@@ -31,6 +31,7 @@ class Command:
     steps: list[Step]
     platforms: tuple[str, ...] | None = None  # None: every platform
     supported: bool = True
+    confirm: bool = False  # destructive deterministic command: visual confirmation first
 
 
 def _keys(*keys: str) -> list[Step]:
@@ -153,6 +154,17 @@ def _clean(text: str) -> str:
     return text
 
 
+_CONFIRM_DONE = {"Closed the tab.", "Closed the window.", "Locked the computer.", "Cut."}
+_CONFIRM_KEYS = {("alt", "f4"), ("ctrl", "w"), ("win", "l"), ("ctrl", "x"), ("delete",), ("backspace",)}
+
+
+def _with_confirm(command: Command) -> Command:
+    risky = command.done in _CONFIRM_DONE or any(
+        step[0] == "press" and tuple(step[1]) in _CONFIRM_KEYS for step in command.steps
+    )
+    return replace(command, confirm=True) if risky else command
+
+
 def parse(text: str, platform: str | None = None) -> Command | None:
     said = _clean(text)
     if not said or len(said) > MAX_COMMAND:
@@ -169,7 +181,7 @@ def parse(text: str, platform: str | None = None) -> Command | None:
     if folder:
         name = (folder["folder"] or folder["show_folder"]).lower()
         label = "home folder" if name == "home" else f"{FOLDERS[name]} folder"
-        return Command(f"Opened the {label}.", [("open_path", FOLDERS[name])])
+        return _with_confirm(Command(f"Opened the {label}.", [("open_path", FOLDERS[name])]))
     for pattern, done, steps, platforms in COMPILED:
         match = pattern.match(said)
         if match:
@@ -180,8 +192,8 @@ def parse(text: str, platform: str | None = None) -> Command | None:
                 )
             if not steps:  # a key named in the sentence
                 key = match.group(1).lower()
-                return Command(done.format(key), [("press", [key])], platforms=platforms)
-            return Command(done, list(steps), platforms=platforms)
+                return _with_confirm(Command(done.format(key), [("press", [key])], platforms=platforms))
+            return _with_confirm(Command(done, list(steps), platforms=platforms))
     return None
 
 

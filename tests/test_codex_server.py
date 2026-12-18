@@ -137,7 +137,7 @@ class WatchedServer(FakeServer):
             yield piece
 
 
-def test_each_action_runs_while_the_model_is_still_writing_the_rest():
+def test_turn_is_buffered_before_actions_run():
     reply = json.dumps({"say": "", "calls": [
         {"name": "click", "arguments_json": json.dumps({"x": 10, "y": 20})},
         {"name": "type_text", "arguments_json": json.dumps({"text": "a long sentence for the model to write out"})},
@@ -148,8 +148,7 @@ def test_each_action_runs_while_the_model_is_still_writing_the_rest():
     agent = Agent(client, "", ToolBox(executor, capture=make_shot, sleep=lambda s: None), settle_seconds=0)
     assert agent.run("click then type") == "Done."
     assert [c[0] for c in executor.calls][:2] == ["click", "type"]
-    clicked_at = server.done_when_piece.index(1)  # the first piece that came after the click had run
-    assert clicked_at < len(server.done_when_piece) - 3  # with the typing still being written
+    assert all(done == 0 for done in server.done_when_piece)  # preflight before mutation
     assert len(server.turns) == 1  # "done" ended the task with no checking turn
 
 

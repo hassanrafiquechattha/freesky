@@ -22,3 +22,14 @@ prefer otherwise.
 ## Supported versions
 
 Only the latest release on `main` gets security fixes.
+
+## Known limitations
+
+- Coordinate-target review uses the Windows UI Automation control list when
+  available. On macOS/Linux, or when an app exposes no controls, a coordinate
+  click cannot be named before it runs; sensitive-flag and confirm-all modes
+  still apply.
+- Dry-run is private by default, but `--dry-run --look` (or a cloud provider
+  in normal mode) sends screenshots/context to that provider.
+- Review reduces prompt-injection risk; it does not eliminate it. Keep
+  sensitive work closed while FreeSky acts, and read each Allow prompt.

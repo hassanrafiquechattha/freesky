@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,7 +34,13 @@ def _emit_plan(agent, answer: str, fmt: str, out: str | None) -> None:
     if out:
         path = Path(out).expanduser()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(rendered, encoding="utf-8")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            os.write(fd, rendered.encode("utf-8"))
+        finally:
+            os.close(fd)
         print(f"Wrote dry-run plan to {path}", file=sys.stderr)
     print(rendered, end="" if rendered.endswith("\n") else "\n")
 
@@ -51,6 +58,13 @@ def _cmd_run(args) -> int:
     enable_dpi_awareness()
     setup_logging()
     cfg = load_config()
+    dry_run = args.dry_run or cfg.dry_run_actions
+    if args.plan_out and not dry_run:
+        print("freesky: --plan-out only applies with --dry-run", file=sys.stderr)
+        return 2
+    if dry_run and args.look:
+        print("freesky: dry-run --look sends a screenshot/context to the configured provider; "
+              "actions still do not run.", file=sys.stderr)
     _, model, _ = cfg.resolve()
 
     def on_event(kind: str, text: str) -> None:
@@ -75,18 +89,15 @@ def _cmd_run(args) -> int:
         settle_seconds=cfg.settle_seconds,
         confirm=confirm,
         confirm_all=cfg.confirm_all_actions,
-        dry_run=args.dry_run or cfg.dry_run_actions,
+        dry_run=dry_run,
+        dry_run_look=bool(args.look),
         on_event=on_event,
     )
-    dry_run = args.dry_run or cfg.dry_run_actions
     try:
-        answer = agent.run(" ".join(args.task), look=not args.no_look)
+        answer = agent.run(" ".join(args.task), look=(not dry_run or args.look) and not args.no_look)
         if dry_run:
             _emit_plan(agent, answer, args.plan_format, args.plan_out)
         else:
-            if args.plan_out:
-                print("freesky: --plan-out only applies with --dry-run", file=sys.stderr)
-                return 2
             print(answer)
     except KeyboardInterrupt:
         print("Stopped.")
@@ -127,7 +138,7 @@ def _cmd_init(args) -> int:
             print("Start LM Studio's local server and load a vision model, then run: freesky doctor")
         return 0
     if cfg.provider not in PRESETS:
-        print("If your endpoint needs a key, set FREESKY_API_KEY (legacy OPENSKY_API_KEY also works) or save the key in Settings.")
+        print("If your endpoint needs a key, save it in Settings; it is bound to that exact endpoint origin.")
     elif env := PRESETS[cfg.provider][2]:  # None: a local server, which needs no key
         print(f"Set your API key in the {env} environment variable (or FREESKY_API_KEY; legacy OPENSKY_API_KEY also works).")
     return 0
@@ -295,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("task", nargs="+")
     p_run.add_argument("-y", "--yes", action="store_true", help="approve sensitive actions without asking")
     p_run.add_argument("--dry-run", action="store_true", help="plan actions without moving the mouse, typing, or opening apps")
+    p_run.add_argument("--look", action="store_true",
+                       help="attach a screenshot (required to opt in during dry-run; dry-run is private/no-look by default)")
     p_run.add_argument("--no-look", action="store_true", help="don't attach a screenshot to the first message")
     p_run.add_argument("--plan-format", choices=("auto", "text", "json", "markdown"), default="auto",
                        help="dry-run plan format (default: text, or by --plan-out extension)")

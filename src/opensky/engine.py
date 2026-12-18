@@ -27,7 +27,8 @@ from typing import Any, Callable
 
 from opensky import __version__, secrets
 from opensky.bridges import BACKENDS
-from opensky.config import PRESETS, Config, load_config, save_config
+from opensky import safety
+from opensky.config import PRESETS, Config, is_loopback_url, key_account, load_config, origin_of, save_config, validate_endpoint
 from opensky.logs import private
 from opensky.speech import VOICES, closing_caption
 
@@ -65,7 +66,7 @@ def _base_url(value) -> str | None:
         return None
     if urlparse(url).scheme not in ("http", "https") or not urlparse(url).netloc:
         raise ValueError("Base URL must start with http:// or https://")
-    return url
+    return validate_endpoint(url)
 
 
 MODIFIERS = {"<ctrl>", "<alt>", "<shift>", "<cmd>"}
@@ -149,7 +150,7 @@ def providers(cfg: Config | None = None) -> list[dict]:
     if cfg is not None and cfg.provider not in BACKENDS and cfg.provider not in PRESETS:
         out.append({"id": cfg.provider, "label": cfg.provider, "kind": "api", "default_model": cfg.model or "",
                     "base_url": cfg.base_url or "", "installed": True, "sign_in": "", "help": "",
-                    "has_key": bool(secrets.get_key(cfg.provider))})
+                    "has_key": bool(secrets.get_key(key_account(cfg.provider, cfg.base_url)))})
     return out
 
 
@@ -158,10 +159,14 @@ def is_ready(cfg: Config) -> bool:
     if cfg.provider in BACKENDS:
         return BACKENDS[cfg.provider].path() is not None
     try:
-        _, _, key = cfg.resolve()
+        base, _, key = cfg.resolve()
     except ValueError:
         return False
-    return key != "not-needed" or cfg.provider in LOCAL_PROVIDERS or bool(cfg.base_url)
+    if key != "not-needed" or cfg.provider in LOCAL_PROVIDERS:
+        return True
+    # A custom/local endpoint may genuinely need no key; a typed cloud
+    # endpoint for a preset provider does.
+    return cfg.provider not in PRESETS or is_loopback_url(base)
 
 
 @dataclass
@@ -179,6 +184,7 @@ class Engine:
     recording: bool = False
     awake_until: float = 0.0  # until then a sentence needs no wake word
     asking: bool = False  # a review is waiting for Allow or Deny
+    asking_text: str = ""
     muted: bool = False  # the user turned the microphone off: keep it off
     mic_error: str | None = None  # why the microphone last failed to open, reported once
     early: tuple[int, Future] | None = None  # a transcript started at the speaker's last pause, and its version
@@ -257,7 +263,10 @@ class Engine:
             "speaker_voice": _voice(msg.get("speaker_voice", cfg.speaker_voice), cfg.speaker_voice),
         }
         key = (msg.get("api_key") or "").strip()
-        if key and provider not in BACKENDS and not secrets.set_key(provider, key):
+        if key and provider not in BACKENDS:
+            validate_endpoint(changes["base_url"] or PRESETS.get(provider, ("",))[0], key)
+        account = key_account(provider, changes["base_url"]) if provider not in BACKENDS else provider
+        if key and provider not in BACKENDS and not secrets.set_key(account, key):
             raise RuntimeError(f"Could not save the key for {provider!r} to your credential store")
         for name, value in changes.items():
             setattr(cfg, name, value)
@@ -305,9 +314,24 @@ class Engine:
             base = PRESETS[provider][0] if provider in PRESETS else ""
         if not base:
             return []
-        # FREESKY_API_KEY (or legacy OPENSKY_API_KEY) belongs to the active provider: it never goes to an endpoint typed into the request.
-        env = (os.environ.get("FREESKY_API_KEY") or os.environ.get("OPENSKY_API_KEY")) if active and not explicit else None
-        key = (msg.get("api_key") or "").strip() or env or secrets.get_key(provider) or ""
+        # Stored/env keys are origin-bound. A typed endpoint that differs from
+        # the preset/saved origin receives only a key typed in this request.
+        preset_base = PRESETS[provider][0] if provider in PRESETS else None
+        saved_base = self.cfg.base_url if active else None
+        bound = (
+            (preset_base and origin_of(base) == origin_of(preset_base))
+            or (saved_base and origin_of(base) == origin_of(saved_base))
+        )
+        env = (os.environ.get("FREESKY_API_KEY") or os.environ.get("OPENSKY_API_KEY")) if active and bound and not (
+            explicit and saved_base and origin_of(explicit) != origin_of(saved_base)
+        ) else None
+        # For a custom provider the generic env key is not endpoint-bound; only
+        # preset-origin requests may use it. Saved custom keys are origin-bound.
+        if provider not in PRESETS:
+            env = None
+        stored = secrets.get_key(key_account(provider, base)) if bound else None
+        key = (msg.get("api_key") or "").strip() or env or stored or ""
+        validate_endpoint(base, key or None)
         return list_models(base, key)
 
     def list_microphones(self, _msg: dict) -> list[str]:
@@ -515,6 +539,9 @@ class Engine:
                 self.run_task({"text": text})
                 return
             rest = text[answer.end():].strip(" ,.!?")
+            if YES.match(text) and safety.visual_confirm_required(self.asking_text):
+                self.emit({"type": "status", "text": "For send/pay/delete/grant actions, press Allow on screen."})
+                return
             if NO.match(text) and rest:  # "no, write to Alex": deny, and say what to do instead
                 self.run_task({"text": rest})
             self.confirm_answer({"ok": bool(YES.match(text))})
@@ -552,11 +579,13 @@ class Engine:
         self._confirm.clear()
         self._confirm_ok = False
         self.asking = True
+        self.asking_text = description
         self.emit({"type": "confirm", "text": description})
         try:
             self._confirm.wait(CONFIRM_TIMEOUT)
         finally:
             self.asking = False
+            self.asking_text = ""
         return self._confirm_ok and not (self.agent and self.agent.stop_event.is_set())
 
 
@@ -732,6 +761,8 @@ def serve() -> int:
         command = recall.parse(text, time.monotonic())
         if command is None:
             return press_named(text)
+        if command.confirm and not engine.ask(f"Allow deterministic command: {command.done}"):
+            return "Declined. Nothing was run."
         emit({"type": "tool", "text": command.done})
         if ctx.freesky_in_front():  # the bar took the keyboard to show the last answer; these keys are for the app
             ctx.focus_handle(engine.context.get("handle"))

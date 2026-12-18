@@ -384,14 +384,14 @@ class StreamingClient:
         return play()
 
 
-def test_each_streamed_call_runs_before_the_reply_has_finished(executor):
+def test_streamed_turn_is_buffered_before_any_call_runs(executor):
     first = [_chunk(index=0, id="a", name="click", arguments='{"x": 1,'), _chunk(index=0, arguments=' "y": 2}'),
              _chunk(index=1, id="b", name="type_text", arguments='{"text": "hi"}'), _chunk(content="")]
     client = StreamingClient(executor, first, [_chunk(content="Typed it.")])
     agent, _ = make_agent(client, executor)
     assert agent.run("type hi") == "Typed it."
     assert executor.calls == [("click", 2, 4, "left", 1), ("type", "hi")]
-    assert client.done_before[3] == 1  # the click was done while the model was still writing
+    assert client.done_before[3] == 0  # whole turn preflighted before mutation
     calls = [m for m in agent.messages if m.get("tool_calls")][0]["tool_calls"]
     assert [(c["id"], c["function"]["arguments"]) for c in calls] == [("a", '{"x": 1, "y": 2}'), ("b", '{"text": "hi"}')]
 
@@ -456,5 +456,5 @@ def test_pressing_a_send_button_waits_for_review_even_unflagged(executor):
     agent, _ = make_agent(client, executor, confirm=lambda d: asked.append(d) or False)
     agent.toolbox.reader = Reader()
     agent.run("open the inbox and send it")
-    assert asked == ['press(element=1) on button "Send"']  # the tab needed no review
-    assert executor.calls == [("press", "Inbox")]
+    assert len(asked) == 1 and 'press(element=1) on button "Send"' in asked[0]
+    assert executor.calls == []  # declined batch: even the safe tab press did not run first

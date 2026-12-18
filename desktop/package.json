@@ -1,7 +1,7 @@
 {
   "name": "freesky-desktop",
   "productName": "FreeSky",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "FreeSky sees your screen and clicks, types and points for you. Free and local-first.",
   "keywords": [

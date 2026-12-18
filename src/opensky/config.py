@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import ipaddress
 import re
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
+from urllib.parse import urlparse
 
 
 LOCAL_PROVIDERS = ("ollama", "lmstudio")
@@ -60,6 +62,53 @@ PRESETS: dict[str, tuple[str, str, str | None]] = {
 RELATIVE_MODELS = re.compile(r"qwen-?3-?vl", re.I)
 
 
+def origin_of(url: str) -> str:
+    """Scheme + host + effective port: the boundary a stored key may cross."""
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Base URL must start with http:// or https:// and name a host")
+    if parsed.username or parsed.password:
+        raise ValueError("Base URL must not contain a username or password")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    host = parsed.hostname.lower()
+    return f"{parsed.scheme}://{host}:{port}"
+
+
+def is_loopback_url(url: str) -> bool:
+    host = (urlparse(str(url or "")).hostname or "").lower()
+    if host in ("localhost",):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def validate_endpoint(url: str, key: str | None = None) -> str:
+    """Reject malformed endpoints and real keys over plaintext non-loopback HTTP."""
+    origin_of(url)
+    if key and key not in ("not-needed", "subscription"):
+        parsed = urlparse(url)
+        if parsed.scheme == "http" and not is_loopback_url(url):
+            raise ValueError("Refusing to send an API key over http:// to a non-local endpoint; use https://")
+    return url
+
+
+def key_account(provider: str, base_url: str | None) -> str:
+    """Keychain account for a key entered for this provider at this endpoint.
+
+    Preset providers keep their plain account only at the preset origin. Any
+    other origin gets its own account, so a key saved for one endpoint is
+    never silently sent to another.
+    """
+    preset = PRESETS.get(provider)
+    if not base_url:
+        return provider
+    if preset and origin_of(base_url) == origin_of(preset[0]):
+        return provider
+    return f"{provider}@{origin_of(base_url)}"
+
+
 @dataclass
 class Config:
     provider: str = "ollama"  # FreeSky is local-first: no account or API key by default
@@ -80,7 +129,7 @@ class Config:
     dry_run_actions: bool = False  # plan actions without moving the mouse or typing
     mouse_interrupt: bool = True
     grab_selection: bool = True
-    wake_word: bool = False  # True: with no task running, act only on sentences that start with "Sky"
+    wake_word: bool = True  # consent default: act only on sentences that start with "Sky" (hotkey/mic wakes once)
     microphone: str = ""  # input device name; empty means the system default microphone
     instructions: str = ""  # the user's own rules, added to every task
     speak_captions: bool = True  # say on-screen captions out loud, when the speak extra is installed
@@ -92,11 +141,12 @@ class Config:
     stt_api_key: str | None = None
 
     def resolve(self) -> tuple[str, str, str]:
-        """Return (base_url, model, api_key) after applying presets and env vars.
+        """Return (base_url, model, api_key), binding stored keys to one origin.
 
-        Providers in PRESETS use their preset endpoint and default model. Anything
-        else (a custom provider, e.g. a private OpenAI-compatible endpoint) takes
-        its base URL and model from the config file, both of which are required.
+        A preset provider's env/keychain key is used only at the preset
+        origin. A custom endpoint uses only a key explicitly supplied for
+        that endpoint (in memory, or saved in the keychain under its
+        origin-bound account); generic env keys never follow a typed URL.
         """
         from opensky.bridges import BACKENDS
 
@@ -116,25 +166,25 @@ class Config:
                     f"Set `model` for custom provider {self.provider!r}: "
                     f"freesky init --provider {self.provider!r} --model <id>"
                 )
+            key = self.api_key or _keychain(key_account(self.provider, base)) or "not-needed"
+            return validate_endpoint(base, key), model, key
+        preset_base, preset_model, env = preset
+        base = self.base_url or preset_base
+        model = self.model or preset_model
+        if not model:
+            raise ValueError(f"Set `model` for provider {self.provider!r}: freesky init --model <id>")
+        if origin_of(base) == origin_of(preset_base):
             key = (
                 self.api_key
                 or _env("FREESKY_API_KEY", "OPENSKY_API_KEY")
+                or (os.environ.get(env) if env else None)
                 or _keychain(self.provider)
                 or "not-needed"
             )
-            return base, model, key
-        base, model, env = preset
-        key = (
-            self.api_key
-            or _env("FREESKY_API_KEY", "OPENSKY_API_KEY")
-            or (os.environ.get(env) if env else None)
-            or _keychain(self.provider)
-            or "not-needed"
-        )
-        model = self.model or model
-        if not model:
-            raise ValueError(f"Set `model` for provider {self.provider!r}: freesky init --model <id>")
-        return self.base_url or base, model, key
+        else:
+            # Typed/custom origin for a preset name: never reuse the preset key.
+            key = self.api_key or _keychain(key_account(self.provider, base)) or "not-needed"
+        return validate_endpoint(base, key), model, key
 
     def relative_coordinates(self) -> bool:
         if self.coordinates in ("pixels", "relative"):
@@ -143,7 +193,15 @@ class Config:
 
     def resolve_stt(self) -> tuple[str, str]:
         base, _, key = self.resolve()
-        return self.stt_base_url or base, self.stt_api_key or _keychain("stt") or key
+        stt_base = self.stt_base_url or base
+        if not stt_base:
+            return stt_base, self.stt_api_key or "not-needed"
+        if origin_of(stt_base) == origin_of(base):
+            stt_key = self.stt_api_key or _keychain(key_account("stt", stt_base)) or key
+        else:
+            # No cross-origin fallback to the main provider key.
+            stt_key = self.stt_api_key or _keychain(key_account("stt", stt_base)) or "not-needed"
+        return validate_endpoint(stt_base, stt_key), stt_key
 
 
 def _keychain(name: str) -> str | None:

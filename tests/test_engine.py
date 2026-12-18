@@ -160,8 +160,8 @@ def test_fetching_models_sends_the_env_key_only_to_the_active_provider(monkeypat
     ], 1):
         shell.send(type="models.list", id=n, **msg)
         assert shell.reply_to(n)["ok"] is True
-    assert sent == [("http://localhost:9999/v1", "sk-env"), ("https://elsewhere.example/v1", ""),
-                    ("https://api.openai.com/v1", "")]
+    assert sent == [("http://localhost:9999/v1", ""), ("https://elsewhere.example/v1", ""),
+                    ("https://api.openai.com/v1", "")]  # generic env key is not endpoint-bound
 
 
 def test_settings_list_local_first_and_flag_saved_keys(no_keychain):
@@ -181,7 +181,7 @@ def test_a_custom_provider_can_be_saved_with_its_own_key_and_base_url(no_keychai
                model="acme-v1", api_key="sk-acme")
     result = shell.reply_to(1)
     assert result["ok"] is True
-    assert no_keychain == {"acme": "sk-acme"}
+    assert no_keychain == {"acme@http://localhost:9999": "sk-acme"}
     saved = shell.saved[-1]
     assert saved.provider == "acme" and saved.base_url == "http://localhost:9999/v1"
     assert saved.model == "acme-v1" and saved.api_key is None  # keys never land in config.json

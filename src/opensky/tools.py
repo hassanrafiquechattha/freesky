@@ -72,12 +72,12 @@ _REASON = {"type": "string", "description": "one short phrase: why"}
 
 SCHEMAS: list[dict] = [
     _fn("click", "Left-click a point.", {"x": _X, "y": _Y, "sensitive": _SENSITIVE, "reason": _REASON}, ["x", "y"]),
-    _fn("double_click", "Double-click a point.", {"x": _X, "y": _Y, "sensitive": _SENSITIVE}, ["x", "y"]),
-    _fn("right_click", "Right-click a point.", {"x": _X, "y": _Y}, ["x", "y"]),
+    _fn("double_click", "Double-click a point.", {"x": _X, "y": _Y, "sensitive": _SENSITIVE, "reason": _REASON}, ["x", "y"]),
+    _fn("right_click", "Right-click a point.", {"x": _X, "y": _Y, "sensitive": _SENSITIVE, "reason": _REASON}, ["x", "y"]),
     _fn(
         "drag",
         "Drag with the left button from one point to another.",
-        {"x": _X, "y": _Y, "x2": _X, "y2": _Y, "sensitive": _SENSITIVE},
+        {"x": _X, "y": _Y, "x2": _X, "y2": _Y, "sensitive": _SENSITIVE, "reason": _REASON},
         ["x", "y", "x2", "y2"],
     ),
     _fn(
@@ -96,7 +96,7 @@ SCHEMAS: list[dict] = [
     _fn(
         "scroll",
         "Scroll at a point. Positive amount scrolls up, negative scrolls down (about 5 per page).",
-        {"amount": {"type": "integer"}, "x": _X, "y": _Y},
+        {"amount": {"type": "integer"}, "x": _X, "y": _Y, "sensitive": _SENSITIVE, "reason": _REASON},
         ["amount"],
     ),
     _fn(
@@ -107,7 +107,7 @@ SCHEMAS: list[dict] = [
          "reason": _REASON},
         ["element"],
     ),
-    _fn("open", "Open an app by its name (\"chrome\", \"word\"), a file path, or a web URL. To open an app, give its name, never a URL: a URL opens in the default browser.", {"target": {"type": "string"}}, ["target"]),
+    _fn("open", "Open an app by its name (\"chrome\", \"word\"), a file path, or a web URL. To open an app, give its name, never a URL: a URL opens in the default browser.", {"target": {"type": "string"}, "sensitive": _SENSITIVE, "reason": _REASON}, ["target"]),
     _fn("wait", "Wait for the screen to update, e.g. a page load.", {"seconds": {"type": "number"}}, ["seconds"]),
     _fn("screenshot", "Look at the screen again without acting.", {}),
     _fn(
@@ -201,6 +201,40 @@ class ToolBox:
         except (KeyError, TypeError, ValueError):
             return None
         return self.elements[n - 1] if 1 <= n <= len(self.elements) else None
+
+    def control_at(self, name: str, args: dict) -> str | None:
+        """Describe the listed control under a pointer target, when UIA data exists.
+
+        Coordinate actions used to bypass the risky-control review that
+        numbered `press` actions get. Hit-testing the newest control list
+        closes that gap where the platform provides controls (Windows UIA).
+        Returns None when there is no list/screenshot yet; callers must not
+        treat that as proof a target is safe.
+        """
+        el = self.element(args)
+        if el is not None:
+            return uia.describe(el)
+        if not self.elements or self.last is None:
+            return None
+        points: list[tuple[str, str]] = []
+        if name in ("click", "double_click", "right_click", "scroll", "type_text"):
+            if "x" in args and "y" in args:
+                points.append(("x", "y"))
+        elif name == "drag":
+            points.extend([("x", "y"), ("x2", "y2")])
+        found: list[str] = []
+        for kx, ky in points:
+            try:
+                px, py = self._pt(args, kx, ky)
+            except (KeyError, TypeError, ValueError):
+                continue
+            hits = [e for e in self.elements
+                    if e.rect[0] <= px < e.rect[2] and e.rect[1] <= py < e.rect[3]]
+            if hits:
+                # Smallest containing control is the most specific target.
+                best = min(hits, key=lambda e: (e.rect[2] - e.rect[0]) * (e.rect[3] - e.rect[1]))
+                found.append(uia.describe(best))
+        return " -> ".join(found) if found else None
 
     def look(self) -> Screenshot:
         self.last = self._capture()
