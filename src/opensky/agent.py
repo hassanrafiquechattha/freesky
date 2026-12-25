@@ -50,6 +50,8 @@ All coordinates you give are relative to the most recent screenshot, from 0 to 1
 
 CONTROLS = "Controls on screen (number, kind, name, centre):"
 TOOK_OVER = "Not run: the user took over the mouse and keyboard."
+BREAKER_FAILURES = 3  # consecutive model-call failures before pausing
+BREAKER_SECONDS = 60.0  # fail fast this long instead of hammering a down provider
 
 Confirm = Callable[[str], bool]
 OnEvent = Callable[[str, str], None]
@@ -150,6 +152,9 @@ class Agent:
         self.plan = DryRunPlan(task="")
         self._notes: queue.SimpleQueue[str] = queue.SimpleQueue()
         self._hold_until = 0.0
+        self._model_failures = 0
+        self._breaker_until = 0.0
+        self._model_times: list[float] = []  # recent model-call seconds, for the p95 log line
         self.messages: list[dict] = []
         self.reset()
 
@@ -250,6 +255,11 @@ class Agent:
             "step %s: model %.2f s, actions %.2f s, settle %.2f s, screenshot %.2f s",
             step, model, actions, settle, screenshot,
         )
+        self._model_times = (self._model_times + [model])[-100:]
+        if len(self._model_times) >= 5:
+            ordered = sorted(self._model_times)
+            log.info("model latency p95 %.2f s over %d steps", ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))],
+                     len(ordered))
 
     def _loop(self) -> str:
         step = 0
@@ -260,13 +270,28 @@ class Agent:
             self._prune_images()
             self.on_event("status", "Thinking…")
 
+            wait = self._breaker_until - self.clock()
+            if wait > 0:  # circuit open: rate-limit ourselves, do not hammer a failing provider
+                answer = (f"The model provider failed {self._model_failures} times in a row, so I am pausing "
+                          f"calls for {wait:.0f} s. Try again shortly, or check the provider in Settings.")
+                self.on_event("answer", answer)
+                return answer
             model_start = self.clock()
-            turn = Turn(self.client.chat.completions.create(
-                model=self.model,
-                messages=self.messages,
-                tools=self.toolbox.schemas(),
-                stream=True,
-            ))
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=self.messages,
+                    tools=self.toolbox.schemas(),
+                    stream=True,
+                )
+            except Exception:
+                self._model_failures += 1
+                if self._model_failures >= BREAKER_FAILURES:
+                    self._breaker_until = self.clock() + BREAKER_SECONDS
+                    log.warning("circuit breaker open after %d model failures", self._model_failures)
+                raise
+            self._model_failures = 0
+            turn = Turn(response)
             acted, slow, all_ok, told = False, False, True, False
             shots, replies = [], []
             action_time = 0.0
@@ -303,7 +328,10 @@ class Agent:
                         continue
                     action_start = self.clock()
                     result = self._run_call(call, preapproved=batch_approved)
-                    action_time += self.clock() - action_start
+                    took = self.clock() - action_start
+                    action_time += took
+                    # audit line: tool, outcome, duration only — never arguments (they can hold typed secrets)
+                    log.info("audit tool=%s ok=%s ms=%d", call.function.name, result.ok, round(took * 1000))
                     acted = acted or result.acted
                     slow = slow or result.slow
                     all_ok = all_ok and result.ok

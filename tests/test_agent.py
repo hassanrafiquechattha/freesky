@@ -1,6 +1,8 @@
 import json
 import logging
 import re
+
+import pytest
 from types import SimpleNamespace
 
 from conftest import FakeClient, FakeTime, make_shot, reply, tool_call
@@ -458,3 +460,23 @@ def test_pressing_a_send_button_waits_for_review_even_unflagged(executor):
     agent.run("open the inbox and send it")
     assert len(asked) == 1 and 'press(element=1) on button "Send"' in asked[0]
     assert executor.calls == []  # declined batch: even the safe tab press did not run first
+
+
+def test_circuit_breaker_pauses_after_repeated_model_failures(executor):
+    class DownClient:
+        def __init__(self):
+            self.calls = 0
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **kwargs):
+            self.calls += 1
+            raise RuntimeError("provider down")
+
+    client = DownClient()
+    agent, _ = make_agent(client, executor)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            agent.run("hi", look=False)
+    answer = agent.run("hi again", look=False)  # breaker open: fail fast, no 4th provider call
+    assert client.calls == 3
+    assert "pausing" in answer

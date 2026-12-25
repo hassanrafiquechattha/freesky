@@ -116,6 +116,38 @@ def test_config_roundtrip_never_saves_keys(tmp_path):
     assert cfg.provider == "ollama" and cfg.max_steps == 5
 
 
+def test_config_backup_and_rollback_on_corrupt_file(tmp_path):
+    path = tmp_path / "config.json"
+    save_config(Config(provider="ollama"), path)
+    save_config(Config(provider="openai"), path)  # previous config kept as .bak
+    assert json.loads((tmp_path / "config.json.bak").read_text())["provider"] == "ollama"
+    assert not (tmp_path / "config.json.tmp").exists()  # atomic replace leaves no temp file
+    path.write_text("{corrupt")
+    assert load_config(path).provider == "ollama"  # rolls back instead of crashing
+
+
+def test_list_models_cached_per_endpoint_and_key(monkeypatch):
+    from types import SimpleNamespace
+
+    from opensky import llm
+
+    calls = []
+
+    class FakeOpenAI:
+        def __init__(self, **kw):
+            calls.append(kw)
+            self.models = SimpleNamespace(list=lambda: [SimpleNamespace(id="b"), SimpleNamespace(id="a")])
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    llm._models_cache.clear()
+    assert llm.list_models("https://x.example/v1", "k1") == ["a", "b"]
+    assert llm.list_models("https://x.example/v1", "k1") == ["a", "b"]
+    assert len(calls) == 1  # second ask served from the TTL cache
+    llm.list_models("https://x.example/v1", "k2")  # a different key is a different cache entry
+    assert len(calls) == 2
+    assert all("k1" not in str(k) and "k2" not in str(k) for k in llm._models_cache)  # keys hashed, never stored
+
+
 def test_config_ignores_unknown_keys(tmp_path):
     path = tmp_path / "config.json"
     path.write_text('{"provider": "openai", "nonsense": 1}')

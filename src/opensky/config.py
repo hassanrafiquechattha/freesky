@@ -222,8 +222,16 @@ def load_config(path: Path | None = None) -> Config:
     if not path.exists() and legacy_config_file().exists():
         path = legacy_config_file()  # read an OpenSky config until FreeSky saves its own
     data: dict = {}
-    if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
+    for candidate in (path, path.with_name(path.name + ".bak")):  # corrupt main file rolls back to the backup
+        if not candidate.exists():
+            continue
+        try:
+            parsed = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(parsed, dict):
+            data = parsed
+            break
     known = {f.name for f in fields(Config)}
     cfg = Config(**{k: v for k, v in data.items() if k in known})
     for attr, names in _ENV_OVERRIDES.items():
@@ -237,5 +245,9 @@ def save_config(cfg: Config, path: Path | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Secrets never get written by us; keep keys in environment variables.
     data = {k: v for k, v in asdict(cfg).items() if k not in ("api_key", "stt_api_key")}
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if path.exists():  # keep the last good config as config.json.bak
+        path.with_name(path.name + ".bak").write_bytes(path.read_bytes())
+    tmp = path.with_name(path.name + ".tmp")  # atomic: a crash mid-write never truncates the real config
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
     return path
